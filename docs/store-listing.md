@@ -87,7 +87,7 @@ To delete the account, open Settings (設定), select 刪除帳號與資料, ent
 | 其他診斷資料 | 來源 IP 與請求紀錄 | App 功能 |
 | 其他資料類型 | 年齡區間、同意紀錄、家庭關聯與加密的自備 AI 憑證 | App 功能 |
 
-答案已存成草稿，尚未發佈。新增或移除保存欄位、處理者或用途時，要同時更新問卷與 `/privacy`。App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既有資料。App 沒有相片上傳與定位功能。
+App Store 問卷已發佈。新增或移除保存欄位、處理者或用途時，要同時更新問卷與 `/privacy`。App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既有資料。App 沒有相片上傳與定位功能。
 
 參考 [Apple App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/) 和[管理 App 隱私權](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)。Google Play 資料安全表單須另行填寫。
 
@@ -107,8 +107,8 @@ App Store 問卷的內容項目全部填「無」或「否」：沒有賭博、�
 - [ ] 核對服務資格、家庭退出、AI 同意與撤回、金鑰管理、匯出及帳號刪除。依[測試指南](testing.md)在兩平台完成簽章版及真機通知驗收。
 - [ ] 審查帳號要在送審前才註冊，或調高 `AI_GIFT_DAYS`，避免審查時 AI 已到期。啟用 ChatGPT 連結後，在商店描述與審查備註補上說明並提供測試方式。
 - [x] App Store 的名稱、說明、關鍵字、商店圖、分類、價格、供應地區、年齡分級與審查備註已填寫。商店圖規格見[商店圖說明](../design/app-store/README.md)，Android 另拍。
-- [ ] 確認並發佈隱私權問卷。
-- [ ] 帳號持有人或管理員在「商務」宣告歐盟數位服務法的商家身分。Apple 要求不在歐盟供應的帳號也要宣告，見[說明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)。
+- [x] 發佈 App Store 隱私權問卷。
+- [x] 在「商務」完成歐盟數位服務法宣告，選擇「不是貿易商，或不打算在歐盟發佈」。日後若要在歐盟供應，須重新評估。Apple 要求不在歐盟供應的帳號也要宣告，見[說明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)。
 - [ ] 在審查資訊填入聯絡人與審查帳號。
 - [ ] 1.0.0（2）在真機完成 TestFlight 驗收，並確認 App 在 iPad 相容模式能正常操作。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依賴改變時重新判斷。
 - [ ] Google Play 完成開發者驗證、上傳金鑰、Play App Signing、資料安全、內容分級、目標年齡與刪除網址。依 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465) 確認個人帳號的封閉測試要求。
