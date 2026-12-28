@@ -156,7 +156,7 @@ const evaluate = async (): Promise<void> => {
     `- 完整通過：${summary.passedCases}/${summary.syntheticCases}（${percent(summary.casePassRate)}）`,
     `- Schema 合法：${summary.schemaValidCases}/${summary.syntheticCases}（${percent(summary.schemaValidityRate)}）`,
     `- 欄位檢查：${summary.checksPassed}/${summary.checksTotal}（${percent(summary.fieldAccuracyRate)}）`,
-    "- Provider：`deterministic-demo`（此報告不是量界智算真實模型成效證據）",
+    "- Provider：`deterministic-demo`（固定規則回歸，不代表外部 AI 的準確率）",
     "",
     "## 未通過案例",
     ...results
