@@ -259,6 +259,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the editor is only as tall as its content', (tester) async {
+    final controller = await createController();
+    await openRecords(tester, controller, size: const Size(375, 2000));
+    await tester.tap(find.text('珍奶'));
+    await tester.pumpAndSettle();
+    final sheet = tester.getRect(find.byType(BottomSheet));
+    expect(tester.getTopLeft(find.text('編輯交易')).dy - sheet.top, lessThan(80));
+    expect(sheet.top, greaterThan(400));
+  });
+
   testWidgets('the row menu edits and deletes after confirmation', (
     tester,
   ) async {

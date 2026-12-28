@@ -108,6 +108,7 @@ Future<void> showSubscriptionEditor(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
           child: Center(
+            heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 maxWidth: FutureMintTokens.contentNarrow,

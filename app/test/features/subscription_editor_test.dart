@@ -5,9 +5,12 @@ import 'package:futuremint_app/state/app_controller.dart';
 
 import '../widget_test.dart' show createController;
 
-Future<AppController> openEditor(WidgetTester tester) async {
+Future<AppController> openEditor(
+  WidgetTester tester, {
+  double height = 852,
+}) async {
   final controller = await createController();
-  tester.view.physicalSize = const Size(393, 852);
+  tester.view.physicalSize = Size(393, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -76,6 +79,13 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the sheet is only as tall as its content', (tester) async {
+    await openEditor(tester, height: 1600);
+    final sheet = tester.getRect(find.byType(BottomSheet));
+    expect(tester.getTopLeft(find.text('新增訂閱')).dy - sheet.top, lessThan(80));
+    expect(sheet.top, greaterThan(400));
+  });
 
   testWidgets('cancelling a focused sheet exits without saving', (
     tester,

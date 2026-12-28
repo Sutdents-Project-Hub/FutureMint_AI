@@ -440,6 +440,7 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Center(
+        heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             maxWidth: FutureMintTokens.contentNarrow,
