@@ -1,13 +1,13 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import type { Credential } from "../adapters/aiCredentialStore";
+import type { Encrypted } from "../adapters/aiCredentialStore";
 import type { AiConfig } from "../config/aiConfig";
-import type { ProviderId } from "../config/providerPolicies";
+import type { CredentialProvider } from "../config/providerPolicies";
 
 const version = (key: Buffer) => createHash("sha256").update(key).digest("hex").slice(0, 24);
-const aad = (userId: string, provider: ProviderId, keyVersion: string) =>
+const aad = (userId: string, provider: CredentialProvider | "chatgpt-attempt", keyVersion: string) =>
   Buffer.from(JSON.stringify([userId, provider, keyVersion]));
 
-export function seal(key: Buffer, userId: string, provider: ProviderId, value: string) {
+export function seal(key: Buffer, userId: string, provider: CredentialProvider | "chatgpt-attempt", value: string) {
   const iv = randomBytes(12);
   const keyVersion = version(key);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
@@ -16,7 +16,7 @@ export function seal(key: Buffer, userId: string, provider: ProviderId, value: s
   return { ciphertext, iv, keyVersion, authTag: cipher.getAuthTag() };
 }
 
-export function unseal(config: AiConfig, userId: string, row: Credential) {
+export function unseal(config: AiConfig, userId: string, row: Encrypted & { provider: CredentialProvider | "chatgpt-attempt" }) {
   if (!config.encryptionKey) return null;
   const key = [config.encryptionKey, config.previousKey].find(k => k && version(k) === row.keyVersion);
   if (!key) return null;

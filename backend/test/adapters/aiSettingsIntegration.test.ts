@@ -1,3 +1,4 @@
+import { FakePlan, planEnv, question, resource } from "../fixtures/chatgpt";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, copyFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,7 +41,7 @@ async function register(db: Pool) {
     ageDeclaration: { ageBand: "18-plus", accepted: true, policyVersion: servicePolicyVersion } })).account.id;
 }
 
-describe.skipIf(!connectionString)("PostgreSQL BYOK and migration 013", () => {
+describe.skipIf(!connectionString)("PostgreSQL BYOK and migrations 013–014", () => {
   beforeAll(async () => {
     admin = new Pool({ connectionString });
     await admin.query(`CREATE SCHEMA ${schema}`);
@@ -60,12 +61,76 @@ describe.skipIf(!connectionString)("PostgreSQL BYOK and migration 013", () => {
       VALUES ('old','legacy','expense',1,'TWD','food',now(),'legacy-id','liangjie-ai')`);
     await pool.query(`INSERT INTO lessons (id,user_id,title,concept,example,question,options,action,disclaimer,source_event_ids,source,created_at)
       VALUES ('old','legacy','title','concept','example','question','[]','action','disclaimer','[]','liangjie-ai',now())`);
-    expect(await runMigrations(pool)).toEqual(["013_user_ai_credentials.sql"]);
+    expect(await runMigrations(pool)).toEqual(["013_user_ai_credentials.sql", "014_chatgpt.sql"]);
     expect(await runMigrations(other)).toEqual([]);
   }, 30000);
   afterAll(async () => {
     await Promise.all([pool?.end(), other?.end()]);
     if (admin) { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); }
+  });
+
+  it("serializes ChatGPT rotation across pools and rewraps without exposing tokens", async () => {
+    const id = await register(pool);
+    const plan = new FakePlan();
+    const settingsFor = (db: Pool, current: string, previous?: string) => new AiSettings(parseAiConfig({
+      ...planEnv, AI_CREDENTIAL_ENCRYPTION_KEY: current, AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS: previous,
+    }), new PostgresEligibilityStore(db), undefined, plan.now, 30, plan.fetch as typeof fetch);
+    const a = settingsFor(pool, first), b = settingsFor(other, second, first);
+    const bearer = randomUUID();
+    const start = await a.chatgpt.authorize(id, bearer, {});
+    const params = new URL(start.authorizationUrl).searchParams;
+    plan.nonce = params.get("nonce")!;
+    const attempt = async () => (await pool.query("SELECT * FROM chatgpt_link_attempts WHERE user_id=$1", [id])).rows[0];
+    const authRow = await attempt();
+    expect(authRow.lookup_hash).not.toBe(params.get("state"));
+    expect(authRow.session_hash).not.toBe(bearer);
+    expect(authRow.ciphertext.includes(plan.nonce)).toBe(false);
+    const query = { state: params.get("state"), code: "synthetic-code" };
+    const redirects = await Promise.all([a.chatgpt.callback(query), a.chatgpt.callback(query)]);
+    expect(plan.exchanges).toBe(1);
+    const code = new URL(redirects.find(s => s.includes("?code="))!).searchParams.get("code")!;
+    expect((await attempt()).lookup_hash).not.toBe(code);
+    const finished = await Promise.allSettled([a.chatgpt.complete(id, bearer, { code }), a.chatgpt.complete(id, bearer, { code })]);
+    expect(finished.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(await attempt()).toBeUndefined();
+    const credential = async () => (await pool.query("SELECT * FROM user_ai_credentials WHERE user_id=$1", [id])).rows[0];
+    const original = await credential();
+    expect(original.provider).toBe("chatgpt");
+    expect(original.ciphertext.includes("private-refresh-1")).toBe(false);
+    const firstSettings = await a.get(id);
+    expect(await b.get(id)).toEqual(firstSettings);
+    expect((await credential()).key_version).not.toBe(original.key_version);
+    const c = settingsFor(pool, second);
+    const send = async (api: AiSettings) => (await api.operation(id)).provider!.coach(question);
+    plan.time += 3400000;
+    const results = await Promise.all([send(c), send(b)]);
+    expect(results.map(result => result.source)).toEqual(["openai-ai","openai-ai"]);
+    expect(plan.refreshes).toEqual(["private-refresh-1"]);
+    for (const [, init] of plan.fetch.mock.calls.filter(([url]) => url === resource + "/responses")) {
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer new-access-1");
+    }
+    plan.time += 3400000;
+    await send(c);
+    expect(plan.refreshes).toEqual(["private-refresh-1","new-refresh-1"]);
+    expect((await c.get(id)).own.chatgpt.connectedAt).toBe(firstSettings.own.chatgpt.connectedAt);
+    await b.chatgpt.disconnect(id);
+    expect(plan.revoked).toEqual(["new-refresh-2"]);
+    expect(await credential()).toBeUndefined();
+  });
+
+  it("recalculates gift availability from the account timestamp and exempts own keys", async () => {
+    const id = await register(pool);
+    const time = Date.now();
+    const created = new Date(time - 30 * 86400000).toISOString();
+    await pool.query("UPDATE accounts SET created_at=$1 WHERE user_id=$2", [created, id]);
+    const settings = (days: string) => new AiSettings(parseAiConfig({ ...planEnv, AI_GIFT_DAYS: days }),
+      new PostgresEligibilityStore(other), () => ({ verify: vi.fn(), generate: vi.fn() }), () => time);
+    const ended = settings("30");
+    await expect(ended.operation(id)).rejects.toMatchObject({ code: "ai_gift_ended" });
+    expect((await settings("31").get(id)).gift?.active).toBe(true);
+    await ended.verify(id, "openai", "save", payload);
+    expect((await ended.select(id, choice)).active.available).toBe(true);
+    expect((await ended.operation(id)).source).toBe("own");
   });
 
   it("reads both legacy sources and persists the new values", async () => {

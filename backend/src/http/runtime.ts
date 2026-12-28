@@ -40,7 +40,7 @@ export interface Runtime {
 
 let runtime: Runtime | undefined;
 
-export const createRuntime = (): Runtime => {
+export const createRuntime = (now: () => number = Date.now): Runtime => {
   validateStartupConfig();
   const config = parseRuntimeConfig(process.env);
   const aiConfig = parseAiConfig(process.env);
@@ -58,9 +58,11 @@ export const createRuntime = (): Runtime => {
   const unbound = async (): Promise<never> => { throw new DomainError("ai_not_configured", "系統 AI 尚未設定。", 503); };
   const aiProvider = config.aiProvider === "demo" ? new DemoAiProvider() :
     { parseCapture: unbound, generateLesson: unbound, generateLearningPlan: unbound, coach: unbound };
-  const eligibilityStore = postgresRepository ? new PostgresEligibilityStore(postgresRepository.getPool()) : new InMemoryEligibilityStore();
-  const aiSettings = new AiSettings(aiConfig, eligibilityStore);
-  const aiGate = new AiRequestGate(readAiLimits(), postgresRepository?.getPool());
+  const eligibilityStore = postgresRepository ? new PostgresEligibilityStore(postgresRepository.getPool())
+    : new InMemoryEligibilityStore(async id => (await repository.findAccountById(id))?.createdAt);
+  const limits = readAiLimits();
+  const aiSettings = new AiSettings(aiConfig, eligibilityStore, undefined, now, limits.dailyUser);
+  const aiGate = new AiRequestGate(limits, postgresRepository?.getPool());
   const marketDataProvider = new TwseMarketDataProvider();
   let pendingMaintenance: Promise<void> | undefined;
   const maintenance = (): Promise<void> => {
@@ -72,6 +74,7 @@ export const createRuntime = (): Runtime => {
       await eligibilityStore.deleteExpiredTokens(cutoff);
       await repository.deleteExpiredRateLimits(cutoff, 1000);
       await aiGate.maintain();
+      await aiSettings.chatgpt.cleanup();
     })().finally(() => { pendingMaintenance = undefined; });
     return pendingMaintenance;
   };
@@ -94,6 +97,7 @@ export const createRuntime = (): Runtime => {
       marketDataProvider,
     ),
     authService: new AuthService(repository, undefined, { mailer, requireEmailVerification: Boolean(mailer),
+      beforeAccountDeletion: aiConfig.chatgpt ? id => aiSettings.chatgpt.disconnect(id) : undefined,
       registrationEnabled: true, resolveAiPolicy: id => aiSettings.policy(id),
       eligibilityStore, requireEligibility: process.env.NODE_ENV === "production", aiPolicyVersion: aiConfig.policy.policyVersion }),
     healthCheck: postgresRepository

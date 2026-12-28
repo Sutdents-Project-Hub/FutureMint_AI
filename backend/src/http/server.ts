@@ -339,7 +339,7 @@ export const buildServer = async (
       dataRecipients: ai?.recipients ?? [], dataTerms: ai?.dataTerms ?? "", reviewed: ai?.reviewed ?? false },
   };
   app.get("/api/service-policy", async (request, reply) => success(request, reply, servicePolicy));
-  registerPublicPages(app, runtime.publicConfig, servicePolicy, runtime.aiSettings?.offeredProviders());
+  registerPublicPages(app, runtime.publicConfig, servicePolicy, runtime.aiSettings?.offeredProviders(), runtime.aiSettings?.publicOptions());
   const writableUser = async (request: FastifyRequest) => {
     const account = await requireAuthenticatedUser(request, runtime);
     await runtime.authService.requireServiceEligibility(account.id);
@@ -361,7 +361,7 @@ export const buildServer = async (
   };
 
   const settings = () => {
-    if (!runtime.aiSettings) throw new DomainError("ai_own_key_unavailable", "此服務尚未設定個人金鑰。", 503);
+    if (!runtime.aiSettings) throw new DomainError("ai_own_key_unavailable", "此服務尚未設定自己的 AI 帳戶。", 503);
     return runtime.aiSettings;
   };
   const credentialUser = async (request: FastifyRequest) => {
@@ -377,6 +377,22 @@ export const buildServer = async (
   app.put("/api/ai/settings/source", async (request, reply) => {
     const account = await requireAuthenticatedUser(request, runtime);
     return success(request, reply, await settings().select(account.id, request.body));
+  });
+  app.post("/api/ai/chatgpt/authorize", authRateLimit, async (request, reply) => {
+    const id = await credentialUser(request);
+    return success(request, reply, await settings().chatgpt.authorize(id, bearerToken(request), request.body));
+  });
+  app.get("/oauth/chatgpt/callback", { config: authRateLimit.config }, async (request, reply) =>
+    reply.redirect(await settings().chatgpt.callback(request.query), 302));
+  app.post("/api/ai/chatgpt/complete", authRateLimit, async (request, reply) => {
+    const id = await credentialUser(request);
+    await settings().chatgpt.complete(id, bearerToken(request), request.body);
+    return success(request, reply, await settings().get(id));
+  });
+  app.delete("/api/ai/chatgpt", authRateLimit, async (request, reply) => {
+    const account = await requireAuthenticatedUser(request, runtime);
+    await settings().chatgpt.disconnect(account.id);
+    return success(request, reply, await settings().get(account.id));
   });
   type CredentialParams = { Params: { provider: string } };
   app.put<CredentialParams>("/api/ai/credentials/:provider", async (request, reply) => {

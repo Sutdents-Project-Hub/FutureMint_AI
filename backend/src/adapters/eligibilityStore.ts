@@ -7,6 +7,7 @@ export interface EligibilityStore {
   readonly aiCredentials: AiCredentialStore;
   // The transaction must not wait for a second connection from its own pool.
   accountContact?(userId: string): Promise<{ email: string } | null>;
+  accountCreatedAt?(userId: string): Promise<string | undefined>;
   withUserTransaction<T>(userId: string, operation: (store: EligibilityStore) => Promise<T>): Promise<T>;
   get(userId: string): Promise<EligibilityRecord | null>;
   save(record: EligibilityRecord): Promise<void>;
@@ -18,6 +19,7 @@ export interface EligibilityStore {
   deleteUser(userId: string): Promise<void>;
 }
 export class InMemoryEligibilityStore implements EligibilityStore {
+  constructor(readonly accountCreatedAt?: EligibilityStore["accountCreatedAt"]) {}
   readonly aiCredentials = new MemoryCredentials();
   private records = new Map<string, EligibilityRecord>();
   private tokens = new Map<string, GuardianActionToken>();
@@ -29,10 +31,12 @@ export class InMemoryEligibilityStore implements EligibilityStore {
     const queued = previous.then(() => lock);
     this.locks.set(userId, queued);
     await previous;
+    const restoreCredentials = this.aiCredentials.checkpoint(userId);
     const previousRecord = this.records.get(userId);
     const previousTokens = [...this.tokens.values()].filter((token) => token.userId === userId);
     try { return await operation(this); }
     catch (error) {
+      restoreCredentials();
       if (previousRecord) this.records.set(userId, previousRecord); else this.records.delete(userId);
       await this.clearTokens(userId);
       for (const token of previousTokens) this.tokens.set(token.tokenHash, token);
@@ -65,15 +69,17 @@ export class PostgresEligibilityStore implements EligibilityStore {
     return rows[0] ?? null;
   }
   get aiCredentials() { return new PostgresCredentials(this.client); }
-  constructor(private readonly pool: Pool, private readonly client: SqlClient = pool, private readonly transaction = false) {}
+  constructor(private readonly pool: Pool, private readonly client: SqlClient = pool, private readonly transaction = false,
+    readonly accountCreatedAt?: EligibilityStore["accountCreatedAt"]) {}
   async withUserTransaction<T>(userId: string, operation: (store: EligibilityStore) => Promise<T>): Promise<T> {
     if (this.transaction) return operation(this);
     const client: PoolClient = await this.pool.connect();
     try {
       await client.query("BEGIN");
       // Serialize declaration, token rotation, approval, withdrawal and account deletion across replicas.
-      await client.query("SELECT user_id FROM accounts WHERE user_id = $1 FOR UPDATE", [userId]);
-      const result = await operation(new PostgresEligibilityStore(this.pool, client, true));
+      const { rows } = await client.query("SELECT created_at FROM accounts WHERE user_id = $1 FOR UPDATE", [userId]);
+      const result = await operation(new PostgresEligibilityStore(this.pool, client, true,
+        async id => id === userId ? timestamp(rows[0]?.created_at) ?? undefined : undefined));
       await client.query("COMMIT");
       return result;
     } catch (error) { await client.query("ROLLBACK"); throw error; }

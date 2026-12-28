@@ -313,7 +313,7 @@ export class StructuredAiProvider implements AiProvider {
   }
 
   private get metadata() {
-    return { source: `${this.provider}-ai` as const,
+    return { source: `${this.provider === "chatgpt" ? "openai" : this.provider}-ai` as const,
       provider: this.provider, model: this.model, ...(this.policy ? { policyVersion: this.policy.policyVersion } : {}) };
   }
 
@@ -359,7 +359,7 @@ export class StructuredAiProvider implements AiProvider {
       try { return parse(completionJson(await this.request(requestBody, budget))); }
       catch (error) {
         const rateLimited = error instanceof DomainError && error.code === "ai_rate_limited";
-        const invalid = error instanceof z.ZodError || (error instanceof DomainError && error.code === "ai_invalid_output");
+        const invalid = error instanceof z.ZodError || (error instanceof DomainError && error.code === "ai_invalid_output" && error.retryable);
         // Field paths only: never the model's text or the user's input.
         if (invalid) this.logger({ event: `${this.provider}_ai_invalid_output`, attempt: budget.calls,
           fields: error instanceof z.ZodError ? [...new Set(error.issues.map((issue) => issue.path.join(".")))].slice(0, 10) : [] });

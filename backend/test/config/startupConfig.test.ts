@@ -28,3 +28,24 @@ describe("pure startup preflight", () => {
   });
   it("only logs type and phase for unexpected SDK/DB errors", () => expect(JSON.stringify(summarizeStartupError(new Error("secret-value")))).not.toContain("secret-value"));
 });
+
+describe("AI gift and ChatGPT preflight", () => {
+  const client = { DATA_PROVIDER: "memory", CHATGPT_OAUTH_CLIENT_ID: "oaiapp_synthetic" };
+  const ios = { ...client, APP_LINK_APPLE_APP_IDS: "123456789A.org.synthetic.app", PUBLIC_BASE_URL: "https://fcloud.org",
+    AI_CREDENTIAL_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64") };
+  const invalid = (env: Record<string, string>, name: string) =>
+    expect(() => validateStartupConfig(env)).toThrow(expect.objectContaining({
+      issues: expect.arrayContaining([expect.objectContaining({ name })]),
+    }));
+  it("accepts both gift bounds, rejects malformed settings and names missing dependencies", () => {
+    for (const days of ["0", "3650"]) validateStartupConfig({ ...ios, AI_GIFT_DAYS: days });
+    for (const days of ["-1","3651","1.2","1e2","true"]) invalid({ ...ios, AI_GIFT_DAYS: days }, "AI_GIFT_DAYS");
+    for (const name of ["AI_CREDENTIAL_ENCRYPTION_KEY","PUBLIC_BASE_URL","APP_LINK_APPLE_APP_IDS",
+      "APP_LINK_ANDROID_PACKAGE","APP_LINK_ANDROID_CERT_SHA256"]) invalid(client, name);
+    for (const id of ["dynamic_agent_client","unrelated-cli-id","oaiapp_!"]) invalid({ ...ios, CHATGPT_OAUTH_CLIENT_ID: id }, "CHATGPT_OAUTH_CLIENT_ID");
+    for (const name of ["APP_LINK_APPLE_APP_IDS","APP_LINK_ANDROID_PACKAGE","APP_LINK_ANDROID_CERT_SHA256"]) invalid({ ...ios, [name]: "bad!" }, name);
+    invalid({ ...ios, APP_LINK_ANDROID_PACKAGE: "org.synthetic.app" }, "APP_LINK_ANDROID_CERT_SHA256");
+    validateStartupConfig({ ...ios, APP_LINK_APPLE_APP_IDS: "", APP_LINK_ANDROID_PACKAGE: "org.synthetic.app",
+      APP_LINK_ANDROID_CERT_SHA256: Array(32).fill("BC").join(":") });
+  });
+});

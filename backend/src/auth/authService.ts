@@ -86,6 +86,7 @@ const passwordsMatch = async (
 
 interface ConsentPolicy { policyVersion: string; reviewed: boolean }
 export interface AuthServiceOptions {
+  beforeAccountDeletion?: (userId: string) => Promise<void>;
   resolveAiPolicy?: (userId: string) => Promise<ConsentPolicy>;
   mailer?: AccountMailer; requireEmailVerification?: boolean; requireEligibility?: boolean;
   eligibilityStore?: EligibilityStore; servicePolicyVersion?: string; aiPolicyVersion?: string;
@@ -524,6 +525,8 @@ export class AuthService {
     if (!account || !(await passwordsMatch(parsed.password, account))) {
       throw invalidCredentials();
     }
+    // Only revoke after verifying the password. Remote failure must never prevent erasure.
+    await this.options.beforeAccountDeletion?.(userId).catch(() => undefined);
     await this.repository.deleteAccount(userId, account.passwordHash);
     await this.eligibilityStore.deleteUser(userId);
   }

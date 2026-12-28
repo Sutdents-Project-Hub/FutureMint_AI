@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { readChatGptConfig, type ChatGptConfig, type AppLinks } from "./chatgptConfig";
 import { publicPolicyDefaults } from "./publicConfig";
 import { providerDeclarations, providers, providerIds, type ProviderId } from "./providerPolicies";
 
-export type AiProviderName = "demo" | ProviderId;
+export type AiProviderName = "demo" | "chatgpt" | ProviderId;
 export interface AiPolicyMetadata {
   provider: AiProviderName;
   providerName: string;
@@ -23,6 +24,9 @@ export interface AiConfig {
   encryptionKey?: Buffer;
   previousKey?: Buffer;
   enabled: ProviderId[];
+  giftDays: number;
+  appLinks: AppLinks;
+  chatgpt?: ChatGptConfig;
 }
 export const openAiBaseUrl = "https://api.openai.com/v1";
 export class AiConfigurationError extends Error {
@@ -33,13 +37,14 @@ export class AiConfigurationError extends Error {
 }
 
 export function aiPolicy(source: "system" | "own", provider: AiProviderName, model: string,
-  privacyVersion: string, declaration?: Pick<AiPolicyMetadata, "recipients" | "dataTerms" | "reviewed">): AiPolicyMetadata {
+  privacyVersion: string, declaration?: Pick<AiPolicyMetadata, "recipients" | "dataTerms" | "reviewed">,
+  connectionId?: string): AiPolicyMetadata {
   const fields = declaration ?? (provider === "demo"
     ? { recipients: [], dataTerms: "資料只在本機示範處理，不傳送第三方 AI。", reviewed: true }
     : providerDeclarations[provider]);
-  const providerName = provider === "demo" ? "離線展示" : providers[provider].name;
+  const providerName = provider === "demo" ? "離線展示" : provider === "chatgpt" ? "ChatGPT" : providers[provider].name;
   const fingerprint = createHash("sha256").update(JSON.stringify({
-    source, provider, providerName, model, privacyVersion, ...fields,
+    source, provider, providerName, model, privacyVersion, ...fields, connectionId,
   })).digest("hex").slice(0, 24);
   return { provider, providerName, model, ...fields, policyVersion: `third-party-ai-v3-${fingerprint}` };
 }
@@ -87,8 +92,12 @@ export const parseAiConfig = (env: NodeJS.ProcessEnv = process.env): AiConfig =>
   }
   if (recipients.length > 20 || recipients.some(item => item.length > 200)) invalid.push("OPENAI_DATA_RECIPIENTS");
   if (dataTerms.length > 4000) invalid.push("OPENAI_DATA_TERMS_DISCLOSURE");
-  if (invalid.length) throw new AiConfigurationError([], invalid);
-  return { aiProvider, model, apiKey: aiProvider === "openai" ? value("OPENAI_API_KEY") || undefined : undefined,
+  const missing: string[] = [];
+  const giftDays = number("AI_GIFT_DAYS", 30, 0, 3650);
+  if (value("AI_GIFT_DAYS") && !/^\d+$/.test(value("AI_GIFT_DAYS"))) invalid.push("AI_GIFT_DAYS");
+  const links = readChatGptConfig(env, missing, invalid);
+  if (invalid.length || missing.length) throw new AiConfigurationError(missing, [...new Set(invalid)]);
+  return { ...links, giftDays, aiProvider, model, apiKey: aiProvider === "openai" ? value("OPENAI_API_KEY") || undefined : undefined,
     totalBudgetMs, maxOutputTokens, privacyVersion, encryptionKey, previousKey, enabled: enabled as ProviderId[],
     policy: aiPolicy("system", aiProvider, model, privacyVersion, aiProvider === "demo" ? undefined : { recipients, dataTerms, reviewed }) };
 };

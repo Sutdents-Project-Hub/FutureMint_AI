@@ -57,7 +57,7 @@ curl http://localhost:3000/api/health
 | `src/auth/` | 密碼、工作階段、驗證信與重設信 |
 | `src/config/` | 環境變數解析與公開說明（`providerPolicies.ts`、`publicConfig.ts`） |
 | `src/contracts/` | Zod schema、資料型別、錯誤碼、服務政策 |
-| `migrations/` | 編號 SQL，001 至 013 |
+| `migrations/` | 編號 SQL，001 至 014 |
 | `scripts/` | migrate、preflight、種子、擷取評估、還原對帳 |
 | `public/` | 公開頁用的 App 圖示 |
 | `test/` | `adapters`、`application`、`auth`、`config`、`domain`、`http` 與 `fixtures` |
@@ -129,9 +129,16 @@ curl http://localhost:3000/api/health
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | GET | `/api/ai/settings` | 目前來源、可用供應商、限制原因 |
-| PUT | `/api/ai/settings/source` | 切換系統或自備金鑰來源 |
+| PUT | `/api/ai/settings/source` | 切換系統、自備金鑰或已連結的 ChatGPT 方案 |
 | PUT、DELETE | `/api/ai/credentials/:provider` | 儲存或移除自備金鑰 |
 | POST | `/api/ai/credentials/:provider/test` | 驗證已儲存的金鑰 |
+| POST | `/api/ai/chatgpt/authorize` | 傳入 `{}`，取得 `authorizationUrl`、`returnUrl`、`expiresAt` |
+| POST | `/api/ai/chatgpt/complete` | 同一工作階段傳入 `{ "code": "…" }`，完成連結、選用 ChatGPT 並回傳設定 |
+| DELETE | `/api/ai/chatgpt` | 取消待完成的連結並移除已存憑證，回傳設定。若正在使用則回到系統來源 |
+
+`GET /api/ai/settings` 的 `gift` 包含 `active`、`endsAt`、`days` 與 `dailyLimit`。無期限或 demo 時為 `null`。`active.unavailableReason` 為 `null`、`gift-ended`、`reconnect` 或 `not-configured`。`own.providers` 仍只列出四家 API 金鑰供應商。`own.chatgpt` 另列 `enabled`、`connected`、`needsReconnect`、`model`、`modelName`、`connectedAt` 與 `policy`。
+
+要切回已連結的方案，傳入 `{ "source": "own", "provider": "chatgpt" }`。成功連結或重新連結後，必須依新版本重新同意 AI 資料處理。ChatGPT 產生的記帳與教材來源沿用 `openai-ai`。
 
 ### 個人與家庭
 
@@ -180,6 +187,9 @@ curl http://localhost:3000/api/health
 
 | 路徑 | 說明 |
 |---|---|
+| `/oauth/chatgpt/callback` | OpenAI 授權導回。302 至同一公開網址的 `/app/chatgpt`，僅附一次性 `code` 或 `error=cancelled\|failed\|not_eligible` |
+| `/app/chatgpt` | App 沒有接到連結時的中英文提示頁。功能關閉時回 404 |
+| `/.well-known/apple-app-site-association`、`/.well-known/assetlinks.json` | iOS 與 Android 網站關聯。未設定的平台回 404 |
 | `/privacy`、`/support` | 隱私與支援頁。政策尚未確認時回 503 |
 | `/account/verify`、`/account/reset-password` | 信件連結頁 |
 | `/account/guardian-consent`、`/account/guardian-withdraw` | 舊式監護人信件連結頁 |
@@ -212,6 +222,29 @@ curl http://localhost:3000/api/health
 
 設定來自環境變數，`.env.example` 是常用變數的範本。預設、範圍、必填與機密分類見 [部署](../docs/deployment.md)。`.env.railway.example` 與 `.env.coolify.example` 是兩個平台的範本。設定在啟動時一次驗證，錯誤時只列變數名稱。
 
+### 系統 AI 體驗
+
+`AI_GIFT_DAYS` 預設 30，接受 0–3650 的整數，0 表示不限期。期限按帳號建立時間加上指定天數計算，每天 24 小時。調整後重新啟動，既有帳號一起適用。每日次數由 `AI_DAILY_USER_LIMIT` 控制。從到期時刻起，四條使用系統 AI 的路由回 403 `ai_gift_ended`，不扣每日次數、不呼叫供應商、不切換來源，也不改動 AI 同意紀錄。仍可手動記帳及閱讀教材。此限制也適用於 15–17 歲帳號，demo、自備金鑰與 ChatGPT 不受影響。
+
+### 連結 ChatGPT 方案
+
+只開放給完成現行服務聲明的成年人。需要 OpenAI 核准託管服務使用 ChatGPT 方案的權限。沒有核准時保持關閉。設定範本見 [.env.example](.env.example) 和 [.env.railway.example](.env.railway.example)。
+
+- `CHATGPT_OAUTH_CLIENT_ID` 留空即關閉。只接受 `oaiapp_` 開頭的網站 client ID，不支援開源動態註冊或其他應用程式的 client ID。機密型用戶端才設定 `CHATGPT_OAUTH_CLIENT_SECRET`，只在後端 runtime 提供，以 HTTP Basic 傳送。
+- 需要 `AI_CREDENTIAL_ENCRYPTION_KEY`（32 隨機位元組的 Base64）及公開 HTTPS 網址（`PUBLIC_BASE_URL` 或 Railway 的 `RAILWAY_PUBLIC_DOMAIN`）。只向 OpenAI 登記此網址加上 `/oauth/chatgpt/callback`。App 接回的 HTTPS 連結另用 `/app/chatgpt`。反向代理與平台日誌也須排除這兩條路徑的查詢字串及轉址標頭。
+- 至少設定一個平台。iOS 的 `APP_LINK_APPLE_APP_IDS` 是以逗號分隔的 `TEAMID.bundleId`，團隊代碼為 10 個大寫英數字。Android 同時設定 `APP_LINK_ANDROID_PACKAGE` 和 `APP_LINK_ANDROID_CERT_SHA256`，每個簽章指紋為 32 組以冒號分隔的十六進位位元組，多個指紋以逗號分隔。網站關聯檔依各平台設定提供。
+- `PRIVACY_POLICY_VERSION` 預設為 `2026-12-28-gift-v4`，版本改變會使舊 AI 同意失效。請確認中英文隱私與支援頁內容後再開放。
+- 只要求 `openid offline_access resource.invoke chatgpt.tokens.use.direct`。App 在系統瀏覽器開啟授權網址。後端以 PKCE S256 交換，透過 [jose](https://github.com/panva/jose)（MIT）驗證 ID token 後即丟棄。兩項方案權限都必須取得，並從可列出的模型中依 OpenAI 白名單順序選擇。連結不保存 ChatGPT 姓名、Email 或對話。
+- Migration 014 的 `chatgpt_link_attempts` 每人只保留最新嘗試，授權 10 分鐘有效。後端只存 state、工作階段與一次性代碼的雜湊，加密保存驗證資料與待完成的憑證。App 必須在 5 分鐘內用原帳號的同一登入工作階段兌換。過期立即失效，維護工作定期清除並嘗試撤銷。
+- 連結後，`user_ai_credentials` 的 `chatgpt` 列以 AES-256-GCM 加密存取憑證及到期時間，綁定帳號與供應商。輪替主金鑰時將原金鑰放在 `AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`，讀取時重新加密。剩餘時間不足 5 分鐘時，使用帳號列鎖依序更新並一併保存新憑證。中斷連結、重新連結或刪帳會嘗試撤銷舊憑證。遠端撤銷失敗仍可移除本機資料，使用者可在 ChatGPT 設定的登入連線中確認或中斷授權。
+- 推論沿用 `AI_BYOK_DAILY_USER_LIMIT`、全站並行限制和操作逾時。Responses 請求使用 `store:false`、`stream:true` 與嚴格 JSON schema，累計文字超過 16 KiB 就停止且不重試。收到完成事件才驗證輸出，不傳 `max_output_tokens`。失敗不改用其他來源。
+- 未成年或未完成聲明回 403 `ai_own_key_not_allowed`。功能關閉回 503 `ai_chatgpt_unavailable`，連結資料錯誤回 422 `ai_chatgpt_connect_failed`，一次性代碼失效或不符回 409 `ai_chatgpt_connect_expired`。方案不可用回 403 `ai_chatgpt_not_eligible`，用量達限回 429 `ai_chatgpt_limit` 且不重試。憑證失效回 409 `ai_chatgpt_reconnect` 並維持原選擇。暫時無法連線回 503 `ai_provider_unreachable`，保留憑證。OpenAI 拒絕本服務的設定或請求內容時（例如 client ID、授權範圍或不支援的功能），回 503 `ai_chatgpt_unavailable` 且不重試，同樣保留憑證。
+- 功能關閉後，`DELETE /api/ai/chatgpt` 仍可移除已存的憑證，但無法向 OpenAI 撤銷。退版注意事項見[部署](../docs/deployment.md)。
+
+#### 開通時要核對
+
+[網站登入](https://developers.openai.com/siwc/website.md)與[行動版導回](https://developers.openai.com/siwc/native-mobile.md)說明網站用戶端。公開的[方案用量文件](https://developers.openai.com/siwc/token-sharing-open-source.md)以開源、本機服務為主。託管版本尚未實連驗收，須向 OpenAI 核對核發的 client ID 格式、用戶端認證方式、准許的 scope 與 resource、更新和撤銷端點、方案資格、模型清單與結構化串流支援，以及訓練與保存條款。另須用實際簽章及網域驗證 Universal Link 與 App Link，確認瀏覽器只把最後的連結交給 App。
+
 ## Docker
 
 ```bash
@@ -230,4 +263,4 @@ npm run build
 npm run evaluate:captures
 ```
 
-多數測試使用記憶體模式。需要真實 PostgreSQL 的整合測試放在 `test/adapters/`（`aiSettingsIntegration`、`aiRequestGateIntegration`、`restoreReconciliation`、`postgresIntegration`、`eligibilityStoreIntegration`），沒有設定 `FUTUREMINT_TEST_DATABASE_URL` 時會被略過。準備拋棄式資料庫與執行方式見 [測試](../docs/testing.md)。測試在資料庫內建立各自獨立的 schema，仍不可指向正式或共用資料庫。持續整合設定為在推送與 PR 到 `main` 時，以 PostgreSQL 17 執行以上全部指令。測試結果與已知限制也記在同一份文件。
+ChatGPT 測試使用假 fetch、自產 RSA 金鑰與合成資料，不需要真實服務或帳號。多數測試使用記憶體模式。需要真實 PostgreSQL 的整合測試放在 `test/adapters/`（`aiSettingsIntegration`、`aiRequestGateIntegration`、`restoreReconciliation`、`postgresIntegration`、`eligibilityStoreIntegration`），沒有設定 `FUTUREMINT_TEST_DATABASE_URL` 時會被略過。準備拋棄式資料庫與執行方式見 [測試](../docs/testing.md)。測試在資料庫內建立各自獨立的 schema，仍不可指向正式或共用資料庫。持續整合設定為在推送與 PR 到 `main` 時，以 PostgreSQL 17 執行以上全部指令。測試結果與已知限制也記在同一份文件。

@@ -1,3 +1,4 @@
+import type { AppLinks } from "../config/chatgptConfig";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -15,7 +16,8 @@ const page = (title: string, content: string, language: PublicLanguage, path: st
 const publicCsp = "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 export interface PublicServicePolicy { servicePolicyVersion: string; mailEnabled?: boolean; registrationEnabled?: boolean; emailVerificationRequired?: boolean; ai: { displayName: string; dataRecipients: string[]; dataTerms: string; }; }
-export const registerPublicPages = (app: FastifyInstance, config?: PublicConfig, policy?: PublicServicePolicy, ownProviders: ProviderId[] = []): void => {
+export const registerPublicPages = (app: FastifyInstance, config?: PublicConfig, policy?: PublicServicePolicy, ownProviders: ProviderId[] = [],
+  options?: { giftDays: number; chatgpt: boolean; appLinks: AppLinks }): void => {
   const html = (path: string, title: string | ((language: PublicLanguage) => string), content: string | ((language: PublicLanguage) => string), status = 200, script = false) => {
     app.get(path, async (request, reply) => {
       const query = new URL(request.url, "http://public.local").searchParams;
@@ -26,17 +28,34 @@ export const registerPublicPages = (app: FastifyInstance, config?: PublicConfig,
       const vary = reply.getHeader("vary");
       return reply.code(status).header("vary", [vary, "Accept-Language"].filter(Boolean).join(", "))
         .header("content-language", language).header("referrer-policy", "no-referrer")
-        .header("content-security-policy", publicCsp).type("text/html; charset=utf-8")
+        .header("content-security-policy", path === "/app/chatgpt" ? publicCsp.replace("script-src 'self'", "script-src 'none'") : publicCsp).type("text/html; charset=utf-8")
         .send(page(localizedTitle, localizedContent, language, path, query.get("theme") === "dark", script));
     });
   };
+  const links = options?.appLinks;
+  if (links?.appleIds.length) {
+    app.get("/.well-known/apple-app-site-association", async () => ({
+      applinks: { details: [{ appIDs: links.appleIds, components: [{ "/": "/app/chatgpt" }] }] },
+      webcredentials: { apps: links.appleIds },
+    }));
+  }
+  if (links?.androidPackage && links.fingerprints.length) {
+    app.get("/.well-known/assetlinks.json", async () => [{
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: { namespace: "android_app", package_name: links.androidPackage, sha256_cert_fingerprints: links.fingerprints },
+    }]);
+  }
+  if (options?.chatgpt) {
+    html("/app/chatgpt", lang => lang === "en" ? "Connect ChatGPT" : "連結 ChatGPT",
+      () => '<p>請回到 FutureMint AI 重新連結。</p><p lang="en">Return to FutureMint AI to reconnect.</p>');
+  }
   app.get("/app-icon.png", async (_request, reply) => reply.type("image/png")
     .header("cache-control", "no-cache")
     .send(await readFile(join(__dirname, "../../public/app-icon.png"))));
   app.get("/public.css", async (_request, reply) => reply.type("text/css; charset=utf-8").send(publicStyles));
   for (const kind of ["privacy", "support"] as const) {
     html(`/${kind}`, (language) => language === "en" ? (kind === "privacy" ? "Privacy policy" : "Support") : (kind === "privacy" ? "隱私權政策" : "聯絡支援"),
-      (language) => config?.reviewed ? policyContent(kind, language, config, policy, ownProviders)
+      (language) => config?.reviewed ? policyContent(kind, language, config, policy, ownProviders, options)
         : `<p class="lead">${language === "en" ? "This service is being prepared." : "服務準備中。"}</p><p>${language === "en" ? "Public operator, contact and privacy information have not been reviewed. Formal service is not available. Do not enter real personal information in this environment." : "營運者、客服與隱私資訊尚未完成確認，正式服務尚未開放。請勿在此環境輸入真實個人資料。"}</p>`, config?.reviewed ? 200 : 503);
   }
   const policyVersion = escapeHtml(policy?.servicePolicyVersion ?? "tw-service-age-15-in-app-v2");

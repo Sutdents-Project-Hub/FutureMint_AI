@@ -21,7 +21,8 @@ export interface PageServicePolicy {
   servicePolicyVersion: string; mailEnabled?: boolean; registrationEnabled?: boolean;
   ai: { displayName: string; dataRecipients: string[]; dataTerms: string; };
 }
-export const policyContent = (kind: "privacy" | "support", language: PublicLanguage, config: PublicConfig, policy?: PageServicePolicy, ownProviders: ProviderId[] = []): string => {
+export const policyContent = (kind: "privacy" | "support", language: PublicLanguage, config: PublicConfig, policy?: PageServicePolicy, ownProviders: ProviderId[] = [],
+  options?: { giftDays: number; chatgpt: boolean }): string => {
   const en = language === "en";
   const e = escapeHtml;
   type Copy = [zh: string, english: string];
@@ -35,6 +36,18 @@ export const policyContent = (kind: "privacy" | "support", language: PublicLangu
   const mail = policy?.mailEnabled === true;
   const contact = `<a href="mailto:${e(config.supportEmail)}">${e(config.supportEmail)}</a>`;
   const metadata = `<dl class="metadata"><div><dt>${t("營運者", "Operator")}</dt><dd>${e(config.operator)}</dd></div><div><dt>${t("聯絡方式", "Contact")}</dt><dd>${contact}</dd></div>${kind === "privacy" ? `<div><dt>${t("政策版本", "Policy version")}</dt><dd>${e(config.policyVersion)}</dd></div>` : ""}</dl>`;
+  const giftDays = options?.giftDays;
+  const gift = !giftDays ? "" : section(["免費 AI 體驗", "Free AI trial"],
+    p(`從建立帳號起，可免費使用系統 AI ${giftDays} 天。體驗結束後，系統 AI 會停用，你仍可手動記帳與閱讀教材。系統不會自動改用你的 AI 帳戶。`,
+      `You can use the default AI for free for ${giftDays} ${giftDays === 1 ? "day" : "days"} from the time you create your account. When the trial ends, the default AI stops working. You can still record transactions manually and read lessons. We won’t switch to your own AI account automatically.`));
+  const chatgpt = !options?.chatgpt ? "" : section(["連結 ChatGPT 方案", "Connect your ChatGPT plan"],
+    p("年滿 18 歲並完成服務聲明後，可在 App 的 AI 設定選擇連結 ChatGPT。請在瀏覽器登入並授權使用方案，再回到 App 確認 AI 資料處理說明。",
+      "If you are 18 or older and have completed the service declaration, choose ChatGPT in the app’s AI settings. Sign in through your browser, allow plan usage and return to the app to review the AI data notice.")
+    + p("我們會加密保存存取憑證，並記錄連結時間及使用的模型。連結時不保存你的 ChatGPT 信箱、姓名或對話。",
+      "We store encrypted access credentials, the connection time and the model used. Linking does not save your ChatGPT email address, name or conversations.")
+    + `<p>${terms(providerDeclarations.chatgpt.dataTerms)}</p>`
+    + p("你可以在 App 的 AI 設定中斷連結。也可以在 ChatGPT 設定的「安全性與登入」找到登入連線，選擇 FutureMint AI 並中斷連結。",
+      "Disconnect in the app’s AI settings. You can also go to Security and login in ChatGPT settings, find FutureMint AI under Login connections and choose Disconnect."));
   const ownKeys = !ownProviders.length ? "" : section(["使用自己的 API 金鑰", "Using your own API key"],
     p("年滿 18 歲並完成服務聲明的使用者，可以改用自己的 AI 帳戶，費用由該帳戶支付。", "Users aged 18 or older who have completed the service declaration can use their own AI account and pay for usage through it.")
     + list(
@@ -64,7 +77,7 @@ export const policyContent = (kind: "privacy" | "support", language: PublicLangu
       + p("刪除後，帳號與個人資料會從資料庫移除，並離開家庭；家長刪除帳號時，家庭會一併解散。", "Deletion removes your account and personal data from the database and ends family membership. Deleting a parent account also dissolves the family.")
       + p("無法登入時，請寄信到上方客服信箱提出請求。我們會先確認身分，只提供 Email 不一定足夠。刪除後保留的紀錄請見<a href=\"/privacy\">隱私權政策</a>。", "If you cannot sign in, email the support address above. We check identity first, and an email address alone may not be enough. See the <a href=\"/privacy\">privacy policy</a> for the record kept after deletion."), "delete-account")
     + age
-    + ownKeys
+    + gift + chatgpt + ownKeys
     + section(["回報問題", "Report a problem"],
       list(
         ["請提供 App 版本、手機型號與系統版本，以及發生問題的步驟。", "Include the app version, device model, OS version and the steps that led to the problem."],
@@ -92,6 +105,7 @@ export const policyContent = (kind: "privacy" | "support", language: PublicLangu
       ["<strong>理財紀錄：</strong>你輸入的預算、目標、收入、支出、消費理由與訂閱，以及虛擬投資帳戶與訂單，用來記帳、提供回饋與練習。訂閱紀錄不代表實際扣款。", "<strong>Money records:</strong> budgets, goals, income, spending, spending reasons and subscriptions that you enter, plus the virtual investment account and orders, used for record keeping, feedback and practice. A subscription record is not an actual payment."],
       ["<strong>學習與家庭：</strong>微課內容、作答、選題依據的紀錄、回饋語氣與家庭關聯，用來延續課程及分享彙總。", "<strong>Learning and family:</strong> lessons, answers, the records a lesson was based on, feedback tone and family links, used to continue lessons and share summaries."],
       ...optional(ownProviders.length > 0, ["<strong>自備的 AI 金鑰（選用）：</strong>加密後保存，並記錄供應商、模型與驗證時間，用來連線到你選擇的供應商。", "<strong>Your own AI key (optional):</strong> encrypted at rest and stored with the provider, model and verification time, used to connect to the provider you choose."]),
+      ...optional(Boolean(options?.chatgpt), ["<strong>ChatGPT 連結（選用）：</strong>加密後保存存取憑證，並記錄模型、連結時間與憑證到期時間，用來透過你的方案處理請求。連結過程的驗證資料最多有效 10 分鐘，之後定期清除。", "<strong>ChatGPT connection (optional):</strong> encrypted access credentials, stored with the model, connection time and credential expiry, used to process requests through your plan. Verification data used while connecting is valid for up to 10 minutes and is then cleared regularly."]),
       ["<strong>連線與用量：</strong>IP 位址、路徑、時間、請求結果、AI 用量與每日使用次數，用來維護安全及限制過量請求。", "<strong>Connections and usage:</strong> IP address, path, time, request result, AI usage and daily request count, used for security and to limit excessive requests."]))
     + section(["誰會處理資料", "Who handles the data"], list(
       [`<strong>營運者：</strong>${operator}，負責提供服務與客服。`, `<strong>Operator:</strong> ${operator}, who provides the service and support.`],
@@ -113,7 +127,7 @@ export const policyContent = (kind: "privacy" | "support", language: PublicLangu
         ["學習問答：你的問題與主題。", "Learning questions: your question and its topic."])
       + p("請勿輸入姓名、聯絡方式或他人資料。記帳原文不會存進資料庫或一般應用紀錄。AI 可能出錯，金額與試算由程式計算。", "Do not enter names, contact details or other people’s data. The original text of a money note is not saved to the database or ordinary application logs. AI can make mistakes; amounts and projections are calculated by the program.")
       + `<div class="notice"><h3>${t("系統預設的 AI", "Default AI")}</h3><p>${t("供應商：", "Provider: ")}${e(policy?.ai.displayName ?? t("未提供", "Not provided"))}</p><p>${t("資料接收者：", "Data recipients: ")}${e(policy?.ai.dataRecipients.join(t("、", ", ")) || t("沒有第三方接收者", "No third-party recipients"))}</p><p class="declaration">${policy?.ai.dataTerms ? terms(policy.ai.dataTerms) : t("資料說明尚未完成，因此無法啟用第三方 AI。", "The data notice is incomplete, so third-party AI cannot be enabled.")}</p>${extra(config.aiDataTerms, "AI_DATA_TERMS_DISCLOSURE")}</div>`)
-    + ownKeys
+    + gift + chatgpt + ownKeys
     + age
     + section(["家庭摘要分享", "Family summary sharing"],
       p("孩子加入家庭後，家長可以取得這些彙總：本月預算、收入、支出與訂閱總額、每月固定訂閱費、可用金額、目標進度、提醒數量，以及本月已分類支出中「想要」的占比。", "After a child joins a family, the parent can receive these summaries: monthly budget, total income, spending and subscriptions, recurring monthly subscription cost, available money, goal progress, the number of reminders and the share marked as wants within this month’s classified spending.")

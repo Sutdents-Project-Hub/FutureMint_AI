@@ -1,6 +1,8 @@
 export const providerIds = ["openai", "anthropic", "gemini", "xai"] as const;
 export type ProviderId = typeof providerIds[number];
 
+export type CredentialProvider = ProviderId | "chatgpt";
+
 const model = (id: string, name: string, description: string, recommended = false) =>
   ({ id, name, description, recommended });
 
@@ -42,6 +44,10 @@ export const providers = {
 };
 
 export const providerDeclarations = {
+  // 2026-12-28 https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites
+  // https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance
+  chatgpt: { recipients: ["OpenAI"], reviewed: true,
+    dataTerms: "使用你自己的 ChatGPT 方案處理，用量計入你的方案。OpenAI 沒有特別說明經由其他 App 使用時的訓練與保存規則，並表示個人方案（Free、Plus、Pro）的內容可能用於訓練模型；你可以在 ChatGPT 的資料控制設定查看與調整。FutureMint 已關閉回應保存功能。" },
   // 2026-12-28 https://developers.openai.com/api/docs/guides/your-data
   openai: { recipients: ["OpenAI"], reviewed: true,
     dataTerms: "FutureMint 透過 OpenAI API 處理你送出的內容。OpenAI 表示 API 資料預設不用於訓練模型；為偵測濫用，內容可能留存最多 30 天，法律要求或防止傷害時可能更久。FutureMint 已關閉回應保存功能。" },
@@ -59,6 +65,7 @@ export const providerDeclarations = {
 
 // 公開頁英文版使用；以中文原文為鍵，營運者自訂的說明維持原文。
 export const providerTermsEnglish: Record<string, string> = {
+  [providerDeclarations.chatgpt.dataTerms]: "Requests use your own ChatGPT plan and count toward its limits. OpenAI does not specify training and retention rules for use through other apps. It says content from personal plans (Free, Plus and Pro) may be used to train models. You can review and change your preferences in ChatGPT’s Data Controls. FutureMint has turned off response storage.",
   [providerDeclarations.openai.dataTerms]: "FutureMint processes the content you send through the OpenAI API. OpenAI states that API data is not used for model training by default. Content may be kept for up to 30 days to detect abuse, or longer where required by law or to prevent harm. FutureMint has turned off response storage.",
   [providerDeclarations.anthropic.dataTerms]: "Processed through your own Claude API account. Anthropic states that commercial API inputs and outputs are not used for model training by default and are generally deleted within 30 days. Policy violations, legal requirements or safety reviews for certain models may require longer retention.",
   [providerDeclarations.gemini.dataTerms]: "Processed through your own Gemini API account. Content on paid plans is not used to improve Google products but is kept for a limited time to detect violations. Content on free plans may be used by Google to improve products and may be reviewed by people, so do not enter sensitive data. Google requires API users to be 18 or older.",
