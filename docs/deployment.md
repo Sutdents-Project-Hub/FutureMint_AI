@@ -7,7 +7,7 @@
 | 本機 | 開發與測試。根目錄 `compose.yaml` 啟動 `postgres`、`api`、`web` 三個容器，只供整合驗證，不是正式入口 | 可用 |
 | Railway（Singapore） | 正式環境 | API 與資料庫已部署，2026-12-28 以合成帳號驗收，見 2.5。網址 `https://futuremint-ai-api-production.up.railway.app` |
 | Coolify（自架） | 舊版 API 與資料庫 | 仍執行舊版，API 自動部署已關閉。舊資料不搬到 Railway，停用需另外授權。見第 11 節 |
-| App Store、Google Play | App 發行 | 尚未送審。App 版本 1.0.0+1，將由學生的開發者帳號重新打包 |
+| App Store、Google Play | App 發行 | 尚未送審。1.0.0（1）已由學生的 Apple 開發者帳號簽章並上傳 TestFlight 內部測試，Android 尚未打包 |
 
 部署單位只有兩個：
 
@@ -85,7 +85,7 @@ CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，�
 5. 用合成文字試系統 AI；再用 18 歲以上的合成帳號試自備金鑰的驗證、切換、重新同意與移除。
 6. 最後才把 API 網址寫進 App 的正式設定並打包（第 7 節）。
 
-2026-12-28 已完成第 1、2、4、5 項。第 3 項已確認偽造的 `X-Real-IP` 無效，且平台紀錄的來源是實際 IP；第二個網路尚未實測。第 6 項尚未打包。結果見[測試與驗收](testing.md)。
+2026-12-28 已完成第 1、2、4、5 項。第 3 項已確認偽造的 `X-Real-IP` 無效，且平台紀錄的來源是實際 IP；第二個網路尚未實測。第 6 項的 iPhone 版已打包並進入 TestFlight 內部測試，真機操作待驗收，Android 尚未打包。結果見[測試與驗收](testing.md)。
 
 ## 3. AI 供應商
 
@@ -189,9 +189,20 @@ Apple 要求 iOS App 提供隱私權政策網址，並允許各語言使用不�
 App 的打包步驟見 [app/README.md](../app/README.md)。與部署有關的順序：
 
 1. API 在 Railway 驗收完成，取得最終網址。
-2. 在學生的 Apple 開發者帳號註冊新的 Bundle ID，把 Team ID 與 Bundle ID 填進被忽略的 `app/ios/Flutter/Signing.local.xcconfig`；公開網址、客服、營運者與正整數的 `APPLE_BUILD_NUMBER` 填進被忽略的 `app/.env.appstore.local`（範本是 `.env.appstore.example`）。值含空白時要加引號，例如 `SERVICE_OPERATOR="FutureMint AI 團隊"`。
+2. 在學生的 Apple 開發者帳號註冊 Bundle ID，把 Team ID 與 Bundle ID 填進被忽略的 `app/ios/Flutter/Signing.local.xcconfig`；公開網址、客服、營運者與正整數的 `APPLE_BUILD_NUMBER` 填進被忽略的 `app/.env.appstore.local`（範本是 `.env.appstore.example`）。值含空白時要加引號，例如 `SERVICE_OPERATOR="FutureMint AI 團隊"`。
 3. 執行 `app/tool/build_ios_release.sh` 或 `app/tool/build_android_release.sh`。兩者在建置前都會先執行 `app/tool/check_release_readiness.py`，沒有略過選項。
-4. 目前的 App Store Connect 紀錄沒有發布過版本，不符合 [Apple 的 App 轉移條件](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)，所以要在學生帳號建立新的 App 紀錄與新的 Bundle ID。
+4. 上傳到 App Store Connect。每次上傳都要把 `APPLE_BUILD_NUMBER` 加 1，`1` 已用過。App 紀錄建在學生帳號，舊帳號的紀錄沒有發布過版本，無法[轉移](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)，不再使用。
+
+### 裝置範圍
+
+App 只提供給手機，畫面固定直式。
+
+| 平台 | 設定 | 結果 |
+|---|---|---|
+| iPhone | `TARGETED_DEVICE_FAMILY = 1`，`Info.plist` 只列直式 | 只有 iPhone 版 |
+| iPad | 沒有 iPad 版 | 可用相容模式開啟手機版畫面，無法完全擋掉。Apple [審查規範 2.4.1](https://developer.apple.com/app-store/review/guidelines/) 希望 iPhone App 在 iPad 上也能執行，送審前要確認能正常開啟 |
+| Mac、Vision Pro | App Store Connect「定價與供應狀況」取消供應 | 已關閉 |
+| Android | `AndroidManifest.xml` 要求 `android.hardware.telephony`，主畫面鎖定直式 | Google Play 依裝置宣告的硬體篩選，略過沒有行動通訊功能的裝置，手機不必插 SIM 卡。有行動網路的平板仍符合條件，要擋就在 Play Console 裝置目錄排除。[Android 16](https://developer.android.com/about/versions/16/behavior-changes-16) 起，寬度 600dp 以上的螢幕（平板、展開的摺疊機）會忽略直式鎖定 |
 
 `check_release_readiness.py` 只對公開端點發 GET，不登入、不寄信、不呼叫 AI，也不改帳號或業務資料。它檢查：
 

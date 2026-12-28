@@ -89,7 +89,7 @@ App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既�
 - [ ] 確認公開頁、客服、刪除流程與正式環境一致。用專用合成審查帳號驗收，憑證及聯絡資料只填商店私密欄位。
 - [ ] 核對服務資格、家庭退出、AI 同意與撤回、金鑰管理、匯出及帳號刪除。依[測試指南](testing.md)在兩平台完成簽章版及真機通知驗收。
 - [ ] 審查帳號要在送審前才註冊，或調高 `AI_GIFT_DAYS`，避免審查時 AI 已到期。啟用 ChatGPT 連結後，在商店描述與審查備註補上說明並提供測試方式。
-- [ ] 舊截圖為改版前畫面，依[截圖說明](../design/app-store/README.md)重拍雙平台素材，確認內容權利。
-- [ ] Apple 使用學生開發者帳號建立 App 紀錄與新 Bundle ID，核對[轉移條件](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)、簽章、TestFlight、隱私、加密及年齡問卷。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依最終依賴重新判斷。
+- [ ] iPhone 宣傳圖已完成，見[商店圖說明](../design/app-store/README.md)。上傳前確認與送審版畫面一致，Android 另拍。
+- [ ] Apple 的 App 紀錄、Bundle ID、簽章已完成，1.0.0（1）正在 TestFlight 內部測試，真機操作待驗收。送審前填完隱私、加密及年齡問卷，並確認 App 在 iPad 相容模式能正常操作。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依最終依賴重新判斷。
 - [ ] Google Play 完成開發者驗證、上傳金鑰、Play App Signing、資料安全、內容分級、目標年齡與刪除網址。依 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465) 確認個人帳號的封閉測試要求。
 - [ ] 核對版本、價格、臺灣供應範圍、裝置支援、審查備註與發布方式，再選擇建置版本。

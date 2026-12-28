@@ -4,7 +4,7 @@
 
 - 本檔適用於整個 `FutureMint AI` repository；子目錄若有更具體的 `AGENTS.md`，只在該範圍內補充本檔。
 - 依序遵守使用者當次指示、本檔、根目錄 `README.md`、`docs/` 與元件 README；內容衝突時先停止並確認。
-- 目前階段：正式產品準備，尚未公開上線。新正式環境為 Railway（Singapore），API 與 PostgreSQL 已部署並以合成帳號驗收，App 尚未重新打包；舊版仍在 Coolify 執行且自動部署已關閉，舊資料不搬移，停用需另外授權。
+- 目前階段：正式產品準備，尚未公開上線。新正式環境為 Railway（Singapore），API 與 PostgreSQL 已部署並以合成帳號驗收，iPhone 版已用學生的 Apple 開發者帳號打包並進入 TestFlight 內部測試，尚未送審；舊版仍在 Coolify 執行且自動部署已關閉，舊資料不搬移，停用需另外授權。
 - Git repository 名稱：`FutureMint_AI`。全新專案的初始 branch 為 `main`。
 - Project slug：`futuremint-ai`。
 - 本機 Docker Compose project：`futuremint_ai`；主要 `compose.yaml` 必須明確設定頂層 `name: futuremint_ai`。
@@ -33,7 +33,7 @@
 ### 假設與未決事項
 
 - 主 Persona 是開始管理零用錢與數位消費的中學生；正式服務採臺灣 15+，15–17 歲由家長或法定代理人在 App 內勾選聲明並確認。這不是身分驗證；服務資格、家庭摘要分享與 AI 授權各自獨立，正式未成年人營運條件仍待查核。
-- 正式目標為 iPhone 與 Android，Web 僅供測試；iOS 不支援 iPad。App 會改用學生的 Apple 開發者帳號重新打包。Apple 簽章、正式 domain、Email 驗證與重設信的 SMTP 實際送達仍待確認；監護人同意可由 App 內完成。已決定不建立定期資料庫備份。
+- 正式目標為 iPhone 與 Android 手機，只支援直式，不提供平板、Mac 與 Vision Pro 版；Web 僅供測試。Android 尚未簽章打包。正式 domain、Email 驗證與重設信的 SMTP 實際送達仍待確認；監護人同意可由 App 內完成。已決定不建立定期資料庫備份。
 - Gemini 自備金鑰因 Google 條款的年齡限制維持關閉。ChatGPT 方案連結須由 OpenAI 核發 client ID（目前為候補制），取得前維持關閉，不得改用開源工具的共用 client ID。青少年可用性測試的同意／去識別方式尚待團隊定案。
 
 ## 專案事實與邊界

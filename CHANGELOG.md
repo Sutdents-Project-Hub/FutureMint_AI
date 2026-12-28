@@ -21,10 +21,12 @@
 
 #### 發布與維運
 
-- Android 提供上傳金鑰檢查與 Google Play 套件建置腳本。iPhone 的簽章設定獨立保存在本機。
+- Android 提供上傳金鑰檢查與 Google Play 套件建置腳本。iPhone 的簽章設定獨立保存在本機，可用 App Store Connect API 金鑰由 Apple 雲端簽章。
 - API 使用 Node.js 26 LTS 與 TypeScript 7。資料庫遷移涵蓋加密保存的自備金鑰。
 - AI 回覆不合格式時，日誌只多記欄位名稱，方便查錯且不含內容。
 - 不建立資料庫備份，Gemini 自備金鑰維持關閉。
+- App 只提供給手機並固定直式。Android 要求行動通訊功能，Mac 與 Vision Pro 不供應。
+- 商店圖改為標題、角色與實際畫面的宣傳圖，可用腳本重新產生。
 - API 與 PostgreSQL 部署到 Railway（新加坡），隱私權與支援頁一併上線。測試沒過的版本不會自動部署。
 
 ## 早期原型
