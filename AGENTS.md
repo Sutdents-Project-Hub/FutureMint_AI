@@ -21,7 +21,7 @@
 - 依個人摘要選題的金融微課程，正文來自受控教材。
 - 教育性儲蓄與複利情境、虛擬投資練習。
 - 家庭摘要分享。
-- 系統預設 AI，以及成年使用者自備的 AI 金鑰。
+- 系統預設 AI（註冊起 30 天的上架慶祝禮），以及成年使用者自備的 AI 金鑰或 ChatGPT 方案。
 
 ### 專案限制
 
@@ -34,7 +34,7 @@
 
 - 主 Persona 是開始管理零用錢與數位消費的中學生；正式服務採臺灣 15+，15–17 歲由家長或法定代理人在 App 內勾選聲明並確認。這不是身分驗證；服務資格、家庭摘要分享與 AI 授權各自獨立，正式未成年人營運條件仍待查核。
 - 正式目標為 iPhone 與 Android，Web 僅供測試；iOS 不支援 iPad。App 會改用學生的 Apple 開發者帳號重新打包。Apple 簽章、正式 domain、Email 驗證與重設信的 SMTP 實際送達仍待確認；監護人同意可由 App 內完成。已決定不建立定期資料庫備份。
-- Gemini 自備金鑰因 Google 條款的年齡限制維持關閉。青少年可用性測試的同意／去識別方式尚待團隊定案。
+- Gemini 自備金鑰因 Google 條款的年齡限制維持關閉。ChatGPT 方案連結須由 OpenAI 核發 client ID（目前為候補制），取得前維持關閉，不得改用開源工具的共用 client ID。青少年可用性測試的同意／去識別方式尚待團隊定案。
 
 ## 專案事實與邊界
 
@@ -44,7 +44,7 @@
 - `design/` 是沒有 runtime、manifest 或部署生命週期的設計支援資產；`docs/` 是產品、架構、安全、測試與部署依據，`docs/archive/` 只保存歷史資料、不作為現況依據。兩者不冒充 executable component。
 - 專案結構採公司慣例的固定 component roots：`app/`、`backend/`、`design/` 與 `docs/`；`app/`、`backend/` 本身就是 framework root，manifest 直接位於 component 根目錄，不得再建立 project-name 或 framework-name wrapper。
 - Flutter、Fastify、Node.js 26 LTS 與 npm 是已實作且可驗證的技術選型；除非另行核准遷移，不為了套用公司新專案基線而更換框架、runtime 或 package manager。
-- API 與 PostgreSQL 為獨立部署單位；Flutter Web 為可停用的測試入口。AI 僅由 API 呼叫：系統預設 OpenAI；已聲明 18 歲以上的使用者可改用自己的 OpenAI、Claude、Gemini、Grok 金鑰，加密保存於後端，15–17 歲固定使用系統預設，不自動切換。供應商／模型／公開條款變更須重新授權；未驗收的 DNS、資料庫、SMTP、備份與外部 AI 連線不得描述成已完成。
+- API 與 PostgreSQL 為獨立部署單位；Flutter Web 為可停用的測試入口。AI 僅由 API 呼叫：系統預設 OpenAI；已聲明 18 歲以上的使用者可改用自己的 OpenAI、Claude、Gemini、Grok 金鑰或 ChatGPT 方案，加密保存於後端，15–17 歲固定使用系統預設，不自動切換。系統 AI 的期限由 `AI_GIFT_DAYS` 決定，到期後停用而不改用別的來源。供應商／模型／公開條款變更須重新授權；未驗收的 DNS、資料庫、SMTP、備份與外部 AI 連線不得描述成已完成。
 - Repository 與專案根目錄名稱維持 `FutureMint_AI`；Coolify resources 與新技術識別優先使用 `futuremint-ai` 或平台既有命名慣例。
 - 新 component id、路徑與一般文件名使用能表達責任的 lowercase kebab-case；固定角色優先使用 `app`、`web`、`cms`、`backend`、`packages`、`design` 與 `docs`。
 - 保留現有且可工作的框架慣例；新增 executable component 時直接建立在對應固定 root，不新增無必要的分類包層。

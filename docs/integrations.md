@@ -8,6 +8,7 @@ API 呼叫的外部服務有三類：AI 供應商、證交所行情、郵件服�
 |---|---|---|---|
 | OpenAI（系統預設） | Responses API、結構化輸出、`store:false`、逾時、429 與拒答處理 | 真實金鑰（2026-12-28，本機的正式映像）：記帳整理、學習計畫、教練、三種模型，以及自備金鑰的驗證、切換與移除；正式環境以合成帳號走過相同功能。結果見[測試指南](testing.md) | 長期費用、額度與回答品質 |
 | Claude、Gemini、Grok（自備金鑰） | 各家連線、金鑰與模型驗證、加密保存、來源切換、重新同意 | 假連線與 PostgreSQL 測試；無效的假金鑰被 Claude 與 Grok 官方端點拒絕（Gemini 維持關閉，未連線） | Claude、Gemini、Grok 的真實金鑰、模型權限與回答品質 |
+| ChatGPT 方案（OpenAI 登入） | 授權、代碼交換、token 加密與更新、串流推論、中斷連結 | 假的 OpenAI 服務與 PostgreSQL 測試 | 真實登入。要等 OpenAI 核發 client ID，目前關閉 |
 | 證交所 OpenAPI | 每日成交資料、schema 驗證、快取、降級快照 | 假連線的單元測試；本機的正式映像與正式環境都取得真實行情（2026-12-28） | 上游欄位長期穩定性 |
 | SMTP | TLS 寄信、驗證與重設信、錯誤過濾 | mock 測試 | 實際寄達、SPF／DKIM／DMARC、費用 |
 | PostgreSQL | 全部資料存取、migration、冪等與帳號鎖 | 本機 PostgreSQL 17 與 18 整合測試，CI 使用 17；Railway 私有連線、migration 與重新部署後的資料保存 | 還原、正式容量 |
@@ -52,6 +53,28 @@ App 的換方案試算只用使用者自己輸入的價格，不接外部報價�
 
 安全面的細節見 [安全與隱私](security-and-privacy.md)。
 
+### ChatGPT 方案
+
+使用者登入自己的 ChatGPT，AI 用量計入該方案，不用另外申請 API 金鑰。功能預設關閉。API 填入 `CHATGPT_OAUTH_CLIENT_ID`，且 App 打包時設定 `APP_LINK_HOST`，選項才會出現。
+
+**為什麼要申請：** OpenAI 只讓開源、在使用者自己電腦上執行的工具免申請使用。FutureMint 是雲端服務，須[填表申請](https://openai.com/form/sign-in-with-chatgpt-interest/)。目前只開放給部分合作夥伴，其他申請者排候補，不保證核准。不可改用本機工具的共用 client ID。依據見 [方案使用範圍](https://developers.openai.com/siwc/token-sharing-open-source.md)與[申請 client ID](https://developers.openai.com/siwc/request-client-id.md)（2026-12-28 查證）。
+
+**開通步驟：**
+
+1. 由成年的家長或監護人填申請表，用途選「Sign in and ChatGPT plan use for AI requests」。Email 用之後管理 OpenAI Platform 組織的帳號。公司名稱照實寫學生專案，不虛構公司。
+2. 核准後在 [OAuth apps](https://platform.openai.com/oauth-apps) 建立 App，填入隱私權與支援網址，callback 填 `<API 公開網址>/oauth/chatgpt/callback`。
+3. 取得 client ID 後，在 API 填入 `CHATGPT_OAUTH_CLIENT_ID` 與 `APP_LINK_*`（有 secret 時一併），重新部署。`APP_LINK_*` 是 App 的 Apple Team ID 加 Bundle ID，以及 Android 套件名稱與簽章指紋。
+4. App 打包時設定 `APP_LINK_HOST` 為 API 的網域，重新送審商店。iOS 須開啟 Associated Domains，並需 iOS 17.4 以上。
+5. 用同一個 OpenAI 組織內的真實帳號走過連結、整理一筆記帳、重新開啟、中斷連結，再請 OpenAI 審查並發布。
+
+**規則：**
+
+- 只要求 `openid offline_access resource.invoke chatgpt.tokens.use.direct`，不讀 Email、姓名或 ChatGPT 對話。
+- 推論用 Responses API 的串流模式並設 `store:false`。此路徑不支援限制輸出 token，改由 API 限制回覆長度。
+- 模型從方案可用清單中，依 OpenAI 的允許清單順序選第一個。
+- 用量用完、方案不適用或授權失效時直接告知，不改用系統 AI。
+- 中斷連結或刪除帳號時，先請 OpenAI 撤銷授權。撤銷失敗仍會刪除本機保存的憑證，使用者也可在 ChatGPT 設定中移除。
+
 ### 各家資料處理說明
 
 這是供應商的公開說法，不是本專案的保證。程式內的說明是依下列來源整理，營運者上線前要再讀過。
@@ -59,6 +82,7 @@ App 的換方案試算只用使用者自己輸入的價格，不接外部報價�
 | 供應商 | 摘要 | 來源（2026-12-28 查證） |
 |---|---|---|
 | OpenAI | API 資料預設不用於訓練；為偵測濫用，內容可能留存最多 30 天，法律要求或防止傷害時可能更久；FutureMint 關閉回應保存 | [Your data](https://developers.openai.com/api/docs/guides/your-data) |
+| ChatGPT 方案 | OpenAI 沒有說明經由其他 App 使用時的訓練與保存規則，並表示個人方案的內容可能用於訓練模型，可在資料控制設定調整 | [在其他 App 使用方案](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)、[資料用途](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance) |
 | Anthropic | 商用 API 的輸入與輸出預設不用於訓練，一般 30 天內自動刪除；違反使用政策、法律要求或特定模型的安全審查可能保存更久 | [保存期限](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)、[訓練](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) |
 | Google | 付費方案內容不用於改善 Google 產品，但為偵測違規保存一段時間；免費方案可能用於改善產品並由人工審閱；API 使用者須年滿 18 歲 | [Terms](https://aistudio.google.com/docs/terms) |
 | xAI | 未經明確許可不用 API 內容訓練；請求與回覆預設保存 30 天供濫用稽核後自動刪除 | [Security FAQ](https://docs.grok.com/developers/faq/security) |
@@ -72,7 +96,8 @@ App 的換方案試算只用使用者自己輸入的價格，不接外部報價�
 | 對象 | 限制 |
 |---|---|
 | 系統 AI | 每人每日 30 次（`AI_DAILY_USER_LIMIT`）、全站每日 300 次（`AI_DAILY_GLOBAL_LIMIT`），同時最多 5 個（`AI_MAX_CONCURRENCY`） |
-| 自備金鑰 | 每人每日 200 次（`AI_BYOK_DAILY_USER_LIMIT`），不計入全站次數，仍受並行上限 |
+| 系統 AI 贈送期 | 註冊起 30 天（`AI_GIFT_DAYS`，`0` 為不限期） |
+| 自備金鑰與 ChatGPT 方案 | 每人每日 200 次（`AI_BYOK_DAILY_USER_LIMIT`），不計入全站次數，仍受並行上限。ChatGPT 另受使用者方案的用量限制 |
 | 輸出上限 | `AI_MAX_OUTPUT_TOKENS` 預設 2048（256–4096）；Claude 請求至少配 4096 |
 | 逾時 | 伺服器總時限 `AI_OPERATION_TIMEOUT_MS` 預設 12000（1000–15000）；App 的 AI 請求等 20 秒，其餘 12 秒 |
 

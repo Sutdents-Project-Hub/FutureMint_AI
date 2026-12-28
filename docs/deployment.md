@@ -63,7 +63,7 @@ CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，�
 下列兩項不影響啟動，但缺少時對應功能停用：
 
 - `OPENAI_API_KEY`：系統 AI 回「尚未設定」。此變數已[封存](https://docs.railway.com/variables#sealed-variables)，專案成員與 API 都讀不到原值；更換時直接填新值再部署。
-- `AI_CREDENTIAL_ENCRYPTION_KEY`：自備金鑰停用。以 `openssl rand -base64 32` 產生後填入 Railway。輪替時要讀出舊值，所以不封存。遺失就無法解密已保存的金鑰，可在密碼管理工具等受控的加密位置保留一份，不留明文副本。
+- `AI_CREDENTIAL_ENCRYPTION_KEY`：自備金鑰與 ChatGPT 連結停用。以 `openssl rand -base64 32` 產生後填入 Railway。輪替時要讀出舊值，所以不封存。遺失就無法解密已保存的金鑰，可在密碼管理工具等受控的加密位置保留一份，不留明文副本。
 
 `PORT` 與 `RAILWAY_PUBLIC_DOMAIN` 由 Railway 提供，不要手動設定。
 
@@ -71,7 +71,7 @@ CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，�
 
 1. **先審閱公開頁面。** 正式環境要 `PRIVACY_POLICY_REVIEWED=true` 才能啟動，所以審閱在本機完成：`NODE_ENV` 不設 `production`，使用 `DATA_PROVIDER=memory`，填入準備公開的營運者、信箱、地區與網址，並暫時設 `PRIVACY_POLICY_REVIEWED=true`（未設時兩頁只回 503），再讀 `/privacy` 與 `/support` 的中英文內容。要看到與正式環境相同的 AI 說明，還要設 `AI_PROVIDER=openai`、相同的 `AI_BYOK_PROVIDERS`，以及一把臨時產生的 `AI_CREDENTIAL_ENCRYPTION_KEY`；不需要 `OPENAI_API_KEY`。
 2. 決定網址。綁定自己的網域時，把 `PUBLIC_BASE_URL` 設成該 HTTPS origin（不帶路徑、port 與尾端 `/`）。它也是 CORS 預設允許的來源，以及信件連結與 App 設定使用的網址。
-3. 內容確認後，在 Railway 填齊變數並部署。部署紀錄依序出現：設定檢查通過、migration 001–013 套用、開始監聽。設定有誤時，只會列出變數名稱後結束。
+3. 內容確認後，在 Railway 填齊變數並部署。部署紀錄依序出現：設定檢查通過、migration 001–014 套用、開始監聽。設定有誤時，只會列出變數名稱後結束。
 4. `GET /api/health` 回 200 並含 `status`、`version`、`mode`、`aiProvider`、`dataProvider`、`requestId`；資料庫不通時回 503。
 
 目前使用 Railway 產生的網址，憑證由平台管理。自訂網域尚未設定；日後更換時，App 的正式設定也要改並重新打包。
@@ -91,6 +91,8 @@ CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，�
 
 - 系統預設是 OpenAI 官方 API，模型 `gpt-6-luna`，程式固定 `store:false`。
 - 已聲明 18 歲以上並符合服務資格的使用者，可改用自己的 OpenAI、Claude、Gemini 或 Grok 金鑰，費用由該帳戶支付。15–17 歲固定使用系統預設。
+- 系統 AI 是上架慶祝禮，每個帳號從註冊起可用 30 天。要延長或縮短就改 `AI_GIFT_DAYS`，部署後所有帳號一起重算；`0` 為不限期。15–17 歲沒有其他 AI 來源，要讓他們繼續使用就要延長。
+- 18 歲以上的使用者也可連結自己的 ChatGPT 方案。預設關閉，要等 OpenAI 核准，並重新打包 App 才會出現。申請與開通步驟見 [外部整合](integrations.md#chatgpt-方案)。
 - 切換來源、模型、資料說明或隱私版本後，舊的 AI 同意失效，使用者要重新同意。失敗時不會自動換成別家，也不會改用系統金鑰。
 - 供應商的模型、資料說明與來源在 [providerPolicies.ts](../backend/src/config/providerPolicies.ts)，說明見 [外部整合](integrations.md)。
 
@@ -126,15 +128,19 @@ CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，�
 | `DATABASE_POOL_MAX` | `10`（1–100） |
 | `OPENAI_MODEL` | `gpt-6-luna`，必須在程式的允許清單內 |
 | `OPENAI_DATA_RECIPIENTS`、`OPENAI_DATA_TERMS_DISCLOSURE`、`OPENAI_DATA_TERMS_REVIEWED` | 覆寫系統 OpenAI 的公開說明。覆寫後須另設 `OPENAI_DATA_TERMS_REVIEWED=true` |
+| `AI_GIFT_DAYS` | `30`（0–3650），系統 AI 從註冊起可用的天數；`0` 為不限期 |
+| `CHATGPT_OAUTH_CLIENT_ID` | 無。OpenAI 核發後才填；未填時 ChatGPT 連結停用。啟用時須有 `AI_CREDENTIAL_ENCRYPTION_KEY` 與公開網址 |
+| `CHATGPT_OAUTH_CLIENT_SECRET` | 無。OpenAI 有提供 secret 時才填（機密） |
+| `APP_LINK_APPLE_APP_IDS`、`APP_LINK_ANDROID_PACKAGE`、`APP_LINK_ANDROID_CERT_SHA256` | 無。ChatGPT 登入後回到 App 所需的識別資料，啟用時 iOS 與 Android 至少填一組 |
 | `AI_BYOK_PROVIDERS` | 未設為 `openai,anthropic,xai`；`gemini` 要明確加入；空值或 `none` 全關 |
-| `AI_BYOK_DAILY_USER_LIMIT` | `200`（1–10000），自備金鑰每人每日上限 |
+| `AI_BYOK_DAILY_USER_LIMIT` | `200`（1–10000），自備金鑰與 ChatGPT 方案每人每日上限 |
 | `AI_DAILY_USER_LIMIT`、`AI_DAILY_GLOBAL_LIMIT` | `30`（1–10000）、`300`（1–1000000），系統 AI，以台北日期計算 |
 | `AI_MAX_CONCURRENCY` | `5`（1–100） |
 | `AI_OPERATION_TIMEOUT_MS`、`AI_MAX_OUTPUT_TOKENS` | `12000`（1000–15000）、`2048`（256–4096） |
 | `ALLOWED_ORIGINS` | 未填用 API 自己的 origin。只有啟用測試 Web 時才加入它的完整 HTTPS origin，不用 `*` |
 | `CLIENT_IP_HEADER`、`TRUSTED_PROXY_CIDRS` | 擇一，同時設會啟動失敗。見 [安全與隱私](security-and-privacy.md) |
 | `MAIL_PROVIDER`、`SMTP_*` | `disabled`。見第 5 節 |
-| `PRIVACY_POLICY_VERSION` | `2026-12-28-byok-v3`，內建值 |
+| `PRIVACY_POLICY_VERSION` | `2026-12-28-gift-v4`，內建值 |
 | `MINIMUM_AGE` | `15`，正式環境不可更改 |
 | `BACKUP_RETENTION_DAYS` | `0`（0–3650）。只影響隱私頁的備份說明，不會建立或刪除備份 |
 | `MINOR_CONSENT_DISCLOSURE`、`AI_DATA_TERMS_DISCLOSURE` | 內建說明；設定後會附加在隱私頁 |
@@ -143,7 +149,7 @@ CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，�
 
 ### 機密
 
-只放平台的 runtime 變數，不當作 build 參數，也不寫進 repository：`DATABASE_URL`、`OPENAI_API_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`、`SMTP_USER`、`SMTP_PASSWORD`。值含 `$` 的變數，在 Coolify 要用 Literal 設定避免插值。
+只放平台的 runtime 變數，不當作 build 參數，也不寫進 repository：`DATABASE_URL`、`OPENAI_API_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`、`CHATGPT_OAUTH_CLIENT_SECRET`、`SMTP_USER`、`SMTP_PASSWORD`。值含 `$` 的變數，在 Coolify 要用 Literal 設定避免插值。
 
 ## 5. 郵件（SMTP）
 
@@ -227,7 +233,9 @@ node dist/scripts/reconcileRestoredAccounts.js apply /protected/journal-1.json
 
 ## 9. 退版
 
-- 可以重新部署前一個正常版本，但資料庫 migration 不會退回。013 之後新增的來源值與金鑰資料，舊版程式不認得。退版前先確認舊版與目前資料庫相容，不相容就修正後往前發布。
+- 可以重新部署前一個正常版本，但資料庫 migration 不會退回。013、014 新增的來源值、金鑰與 ChatGPT 憑證，舊版程式不認得。退版前先確認舊版與目前資料庫相容，不相容就修正後往前發布。
+- 退到 migration 014 之前的版本時，選用 ChatGPT 的帳號會被舊版當成使用系統 AI，而且沒有贈送期限。已有人連結時，先清空 `CHATGPT_OAUTH_CLIENT_ID` 停止新連結，再刪除 `user_ai_credentials` 中 `provider='chatgpt'` 的資料，並把這些人的 AI 來源改回系統，才可退版。
+- 要長期關閉 ChatGPT 連結時，清空 `CHATGPT_OAUTH_CLIENT_ID` 只會停用功能，不會刪除已存的憑證。`DELETE /api/ai/chatgpt` 仍可移除本人資料，但停用後無法代為向 OpenAI 撤銷，請先公告使用者中斷連結。
 - 不退回仍依賴明文家庭邀請碼的舊版 API（migration 006 之前）。
 - 退版不是資料還原。沒有可用備份時，不能宣稱能還原資料。新環境恢復寫入後，不要再把升級前的副本還原回去，否則會遺失之後的資料。
 - 正式資料與憑證不下載到個人電腦。
@@ -240,6 +248,7 @@ node dist/scripts/reconcileRestoredAccounts.js apply /protected/journal-1.json
 | 啟動時列出變數名稱 | 補上或修正該變數，不略過設定檢查 |
 | 資料庫連線失敗 | 核對私有網址、服務是否在同一環境、`DATABASE_SSL`。不要公開資料庫來繞過 |
 | 系統 AI 失敗 | 核對金鑰、模型權限、額度與對外連線。手動記帳不受影響 |
+| 使用者反映 AI 突然不能用 | 先看是否過了贈送期限。要延長就調高 `AI_GIFT_DAYS` 並部署 |
 | 自備金鑰全部要求重新輸入 | 檢查 `AI_CREDENTIAL_ENCRYPTION_KEY` 是否被改。原值遺失就無法還原，只能請使用者重填 |
 | 所有使用者共用同一個限流 | 來源 IP 設定錯誤，重新實測第 2.5 節第 3 項 |
 | 證交所連線失敗 | App 顯示標明來源的降級快照，不需處理 |

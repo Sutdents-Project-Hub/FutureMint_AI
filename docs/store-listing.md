@@ -36,7 +36,7 @@ FutureMint AI 陪你從生活中的每一筆收支開始，練習管理預算與
 
 **學習金錢觀念**
 
-透過短篇教材理解預算、消費與風險。AI 功能需另外同意，拒絕 AI 仍可使用符合帳號資格的手動記帳及固定教材。已聲明年滿 18 歲的使用者也可以選用自己的 AI 供應商金鑰。
+透過短篇教材理解預算、消費與風險。AI 功能需另外同意，拒絕 AI 仍可使用符合帳號資格的手動記帳及固定教材。慶祝上架，每個帳號可免費使用 AI 30 天，不用設定金鑰。已聲明年滿 18 歲的使用者也可以選用自己的 AI 供應商金鑰。
 
 **探索未來情境**
 
@@ -56,7 +56,7 @@ FutureMint AI is a Traditional Chinese budgeting and financial education app for
 
 Select “先以訪客試用” on the sign-in screen to explore sample data without registration. Use the dedicated credentials in the review form to test account features. Account services are for ages 15 and up. For ages 15–17, a parent or legal guardian reads and confirms a declaration on the user's device. This step does not verify identity or require a guardian email address.
 
-AI requires separate consent to the displayed provider and data handling terms. OpenAI is the default. Users who declare they are at least 18 may use their own key from an enabled provider. No personal API key is required for review. Keys do not unlock paid content. Eligible users can decline AI and still enter records manually and read lessons. Family summary sharing is optional.
+AI requires separate consent to the displayed provider and data handling terms. OpenAI is the default and is included free of charge for 30 days after sign-up. The app does not sell AI access. Users who declare they are at least 18 may use their own key from an enabled provider. No personal API key is required for review. Keys do not unlock paid content. Eligible users can decline AI and still enter records manually and read lessons. Family summary sharing is optional.
 
 To delete the account, open Settings (設定), select 刪除帳號與資料, enter the current password and type 刪除帳號 to confirm. Renewal reminders are scheduled locally on the phone with permission. The app uses no remote push service.
 
@@ -69,7 +69,7 @@ To delete the account, open Settings (設定), select 刪除帳號與資料, ent
 | 電子郵件、帳號識別碼、年齡組別、同意紀錄 | Email、User ID、帳號管理與服務資格 |
 | 收入、預算、目標、支出、商家、訂閱與虛擬訂單 | Other Financial Info、Purchase History、App Functionality |
 | 問答輸入、教材進度、回饋與家庭關聯 | Other User Content、Product Interaction、Product Personalization |
-| 使用者自備金鑰、供應商與模型 | 帳號關聯資料、驗證與服務連線 |
+| 使用者自備金鑰、供應商與模型，以及啟用後的 ChatGPT 授權憑證 | 帳號關聯資料、驗證與服務連線 |
 | 來源 IP、平台連線與診斷紀錄 | 正式環境實際欄位、用途與保存期限 |
 
 App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既有資料。無廣告追蹤、相片上傳及定位功能。仍須核對第三方 AI 接收範圍、平台日誌、傳輸保護、資料分享及刪除機制。
@@ -88,6 +88,7 @@ App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既�
 
 - [ ] 確認公開頁、客服、刪除流程與正式環境一致。用專用合成審查帳號驗收，憑證及聯絡資料只填商店私密欄位。
 - [ ] 核對服務資格、家庭退出、AI 同意與撤回、金鑰管理、匯出及帳號刪除。依[測試指南](testing.md)在兩平台完成簽章版及真機通知驗收。
+- [ ] 審查帳號要在送審前才註冊，或調高 `AI_GIFT_DAYS`，避免審查時 AI 已到期。啟用 ChatGPT 連結後，在商店描述與審查備註補上說明並提供測試方式。
 - [ ] 舊截圖為改版前畫面，依[截圖說明](../design/app-store/README.md)重拍雙平台素材，確認內容權利。
 - [ ] Apple 使用學生開發者帳號建立 App 紀錄與新 Bundle ID，核對[轉移條件](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)、簽章、TestFlight、隱私、加密及年齡問卷。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依最終依賴重新判斷。
 - [ ] Google Play 完成開發者驗證、上傳金鑰、Play App Signing、資料安全、內容分級、目標年齡與刪除網址。依 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465) 確認個人帳號的封閉測試要求。

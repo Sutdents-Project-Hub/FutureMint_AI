@@ -44,6 +44,9 @@
 - 回應只顯示末四碼。日誌、錯誤與匯出都不含金鑰。供應商主機固定寫在程式內，不跟隨轉址，也不接受自訂網址。
 - 儲存與測試金鑰合計每帳號每分鐘 10 次。資格改變後，金鑰立即停用，但設定頁仍列出並允許本人刪除。
 - 金鑰失效或額度不足直接回報，不改用系統金鑰。輸出若含金鑰字串，視為無效輸出。
+- ChatGPT 連結使用授權碼流程加 PKCE（S256）、`state` 與 `nonce`。API 驗證 ID token 的簽章、簽發者、對象與期限，並確認取得所需授權。access 與 refresh token 只存在 API，以相同方式加密，不傳給 App，也不寫入日誌、匯出或導回網址。
+- 完成連結要用發起連結的同一個帳號。導回 App 的一次性代碼只存雜湊，不能重複使用，也不能由其他帳號使用。
+- ChatGPT 授權失效時清除 token 並要求重新連結，不改用系統 AI。中斷連結與刪除帳號會先請 OpenAI 撤銷，失敗時仍刪除本機憑證。
 - 主金鑰換新：舊值放 `AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`，使用者讀取設定時逐筆改用新金鑰重存。確認全部轉換後才移除舊值。主金鑰遺失無法還原，使用者要重新輸入。
 - AI 輸出一律不可信：抽出 JSON、過 Zod、列舉與範圍檢查，並由程式提供說明文字。範圍外或涉及自傷、盜取憑證等內容，先由確定性規則攔下；這是第一道邊界，不保證偵測所有不當輸入。
 
@@ -70,6 +73,7 @@
 - `DATABASE_URL`
 - `OPENAI_API_KEY`
 - `AI_CREDENTIAL_ENCRYPTION_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`
+- `CHATGPT_OAUTH_CLIENT_SECRET`
 - `SMTP_USER`、`SMTP_PASSWORD`
 
 Flutter 建置只帶公開設定：`API_BASE_URL`、`PRIVACY_POLICY_URL`、`SUPPORT_URL`、`SUPPORT_EMAIL`、`SERVICE_OPERATOR`。這些會進入 App 與 Web 套件，不是秘密。
@@ -119,7 +123,8 @@ Flutter 建置只帶公開設定：`API_BASE_URL`、`PRIVACY_POLICY_URL`、`SUPP
 - 內容安全規則是簡單的第一道邊界。
 - 匯出檔為明文。
 - 不建立資料庫備份，資料庫損毀時無法復原。
-- SMTP 實際送達，以及 Claude、Gemini、Grok 的真實金鑰尚未驗證。
+- SMTP 實際送達，Claude、Gemini、Grok 的真實金鑰，以及真實的 ChatGPT 登入尚未驗證。
+- OpenAI 沒有說明 ChatGPT 方案經由其他 App 使用時的訓練與保存規則，隱私權頁與同意畫面照實寫出。
 - Migration 只能前進。
 
 ## 上線前檢查清單
