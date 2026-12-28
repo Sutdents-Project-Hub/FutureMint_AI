@@ -1,5 +1,6 @@
 """Release staging regression checks; uses synthetic files only."""
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -82,6 +83,48 @@ class ReleaseStagingTests(unittest.TestCase):
         original = run('tw.futuremint.futuremintApp')
         self.assertNotEqual(original.returncode, 0)
         self.assertIn('new PRODUCT_BUNDLE_IDENTIFIER', original.stderr)
+
+    def test_ios_api_key_signing_rejects_incomplete_settings(self):
+        script = PREPARE.with_name('build_ios_release.sh').read_text()
+        check = 'set -euo pipefail\n' + script[script.index('api_key_id='):script.index('dart "${script_dir}')]
+
+        def run(**env):
+            with tempfile.TemporaryDirectory() as home:
+                keys = pathlib.Path(home) / '.appstoreconnect/private_keys'
+                keys.mkdir(parents=True)
+                (keys / 'AuthKey_SYNTHETIC1.p8').write_text('synthetic')
+                (keys / 'AuthKey_EMPTY.p8').touch()
+                return subprocess.run(['bash', '-c', check], capture_output=True, text=True, env={
+                    'PATH': os.environ['PATH'], 'HOME': home, 'APP_LINK_HOST': '', **env})
+
+        issuer = {'APPLE_API_ISSUER_ID': 'synthetic-issuer'}
+        self.assertEqual(run().returncode, 0)
+        self.assertEqual(run(APPLE_API_KEY_ID='SYNTHETIC1', **issuer).returncode, 0)
+        self.assertIn('or neither', run(APPLE_API_KEY_ID='SYNTHETIC1').stderr)
+        self.assertIn('or neither', run(**issuer).stderr)
+        for key_id in ('OTHER', 'EMPTY'):
+            error = run(APPLE_API_KEY_ID=key_id, **issuer).stderr
+            self.assertIn('Missing, empty or unreadable', error)
+            self.assertNotIn(key_id, error)
+        self.assertIn('invalid format', run(APPLE_API_KEY_ID=' ', **issuer).stderr)
+        self.assertIn('Associated Domains', run(
+            APPLE_API_KEY_ID='SYNTHETIC1', APP_LINK_HOST='api.example.com', **issuer).stderr)
+
+    def test_ios_release_requires_an_exported_ipa(self):
+        script = PREPARE.with_name('build_ios_release.sh').read_text()
+        check = 'set -euo pipefail\nartifact_dir="$1"\n' + script[script.index('ipa="$(find'):]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+
+            def run():
+                return subprocess.run(['bash', '-c', check, 'check', str(root)], capture_output=True, text=True)
+
+            self.assertIn('no signed IPA', run().stderr)
+            (root / 'ipa').mkdir()
+            (root / 'ipa/FutureMint AI.ipa').touch()
+            self.assertEqual(run().returncode, 1)
+            (root / 'ipa/FutureMint AI.ipa').write_text('synthetic')
+            self.assertEqual(run().returncode, 0)
 
     def test_ios_associated_domains_entitlements_enabled_only_when_app_link_host_set(self):
         real_entitlements = PREPARE.parents[1] / 'ios/Runner/RunnerAssociatedDomains.entitlements'
