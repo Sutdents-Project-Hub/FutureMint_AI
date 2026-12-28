@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only checks of the public backend used by an App Store archive.
+"""Read-only checks of the public backend used by an App Store or Google Play release.
 
 No login, mail, AI request, or database mutation is performed. Successful
 checks establish public configuration only, not end-to-end release acceptance.
@@ -10,6 +10,7 @@ import html
 import ipaddress
 import json
 import os
+from pathlib import Path
 import re
 import urllib.error
 import urllib.parse
@@ -104,7 +105,7 @@ def check_readiness(config, fetch=fetch_public):
     operator = config.get('SERVICE_OPERATOR', '').strip()
     email = config.get('SUPPORT_EMAIL', '').strip()
     record('SERVICE_OPERATOR', bool(operator) and not re.search(
-        r'[<>]|placeholder|未定', operator, flags=re.IGNORECASE),
+        r'[<>]|placeholder|未定|^FutureMint AI development$', operator, flags=re.IGNORECASE),
         '檢查營運者欄位已填；真實身分需人工核對。')
     record('SUPPORT_EMAIL', bool(re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+', email))
            and public_url('https://' + email.split('@')[-1]),
@@ -149,14 +150,14 @@ def check_readiness(config, fetch=fetch_public):
                    '需有已確認的公開隱私版本。')
             ai = policy.get('ai')
             record('外部 AI 公開政策', isinstance(ai, dict)
-                   and ai.get('provider') in ('liangjie', 'openai')
+                   and ai.get('provider') == 'openai'
                    and ai.get('reviewed') is True
                    and nonempty_text(ai.get('model')) and nonempty_text(ai.get('policyVersion'))
                    and isinstance(ai.get('dataRecipients'), list)
                    and bool(ai.get('dataRecipients'))
                    and all(nonempty_text(recipient) for recipient in ai.get('dataRecipients'))
                    and nonempty_text(ai.get('dataTerms')),
-                   '此版含 AI 功能，需核准供應商及完整資料處理說明；不以修改 reviewed 取代查核。')
+                   '正式環境預設 AI 供應商須為 OpenAI，並提供已確認的完整資料處理說明。')
             if isinstance(health, dict) and isinstance(ai, dict):
                 record('AI 設定一致', health.get('aiProvider') == ai.get('provider'),
                        'health 與公開服務政策的 AI 供應商須一致。')
@@ -177,17 +178,36 @@ def check_readiness(config, fetch=fetch_public):
     return checks
 
 
+def check_android_release(build_number, signing_file):
+    valid_number = bool(re.fullmatch(r'[1-9][0-9]{0,9}', build_number))
+    return [
+        Check('ANDROID_BUILD_NUMBER', valid_number and int(build_number) <= 2_100_000_000,
+              '必填，須為 1 至 2100000000 的新 Google Play versionCode。'),
+        Check('Android 上傳簽章', signing_file.is_file(),
+              '在 android/key.properties 設定上傳金鑰；Gradle 會檢查欄位與拒絕 debug 憑證。'),
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('API_BASE_URL', 'PRIVACY_POLICY_URL', 'SUPPORT_URL',
                  'SUPPORT_EMAIL', 'SERVICE_OPERATOR'):
         parser.add_argument('--' + name.lower().replace('_', '-'),
                             default=os.environ.get(name, ''), dest=name)
+    parser.add_argument('--platform', choices=('ios', 'android'), default='ios')
+    parser.add_argument('--android-build-number', default=os.environ.get('ANDROID_BUILD_NUMBER', ''))
+    parser.add_argument('--android-signing-file', type=Path,
+                        default=Path(__file__).resolve().parents[1] / 'android/key.properties')
     config = vars(parser.parse_args())
-    checks = check_readiness(config)
+    platform = config.pop('platform')
+    build_number = config.pop('android_build_number')
+    signing_file = config.pop('android_signing_file')
+    checks = check_android_release(build_number, signing_file) if platform == 'android' else []
+    if all(check.passed for check in checks):
+        checks.extend(check_readiness(config))
     for check in checks:
         print(f'{"PASS" if check.passed else "BLOCK"} {check.name}: {check.detail}')
-    print('此檢查只讀公開端點；真實寄信、親子操作、密碼復原、資料持久化、AI 連線及 Apple 簽章／TestFlight 仍需另驗收。')
+    print('此檢查只讀公開端點；真實寄信、親子操作、密碼復原、資料持久化、AI 連線及上架簽章／試發行仍需另驗收。')
     return 0 if all(check.passed for check in checks) else 1
 
 

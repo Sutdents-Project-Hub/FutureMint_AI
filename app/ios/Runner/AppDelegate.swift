@@ -8,11 +8,17 @@ import UserNotifications
   private var owner: String?
   private var generation = 0
   private var pendingOpenOwner: String?
-  private var pendingPermission: (generation: Int, result: FlutterResult)?
+  private var pendingPermission: (id: UUID, result: FlutterResult)?
+  private var reminderMutations: [(@escaping () -> Void) -> Void] = []
+  private var activeShare = false
+  private let exportDirectory = FileManager.default.temporaryDirectory
+    .appendingPathComponent("futuremint-exports", isDirectory: true)
   private let reminderPrefix = "futuremint.subscription."
 
   override func application(_ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    // A previous process may have been terminated while its share sheet was open.
+    try? FileManager.default.removeItem(at: exportDirectory)
     UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -57,41 +63,95 @@ import UserNotifications
       }
     }
   }
+  // Finish one notification mutation before starting the next. A stale add
+  // must finish before a later bind or replacement removes its requests.
+  private func enqueueReminderMutation(_ operation: @escaping (@escaping () -> Void) -> Void) {
+    reminderMutations.append(operation)
+    if reminderMutations.count == 1 { runNextReminderMutation() }
+  }
+
+  private func runNextReminderMutation() {
+    guard let operation = reminderMutations.first else { return }
+    operation {
+      self.reminderMutations.removeFirst()
+      self.runNextReminderMutation()
+    }
+  }
+
+  private func cancelPendingPermission() {
+    pendingPermission?.result(nil)
+    pendingPermission = nil
+  }
+
+  private func shareExport(_ text: String?, result: @escaping FlutterResult) {
+    guard let text, !activeShare,
+      let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        .first(where: { $0.activationState == .foregroundActive }),
+      var presenter = scene.windows.first(where: \.isKeyWindow)?.rootViewController else {
+      result(FlutterError(code: "share_unavailable", message: "無法開啟分享", details: nil))
+      return
+    }
+    while let presented = presenter.presentedViewController { presenter = presented }
+    guard presenter.viewIfLoaded?.window != nil,
+      !presenter.isBeingDismissed && !presenter.isBeingPresented else {
+      result(FlutterError(code: "share_unavailable", message: "無法開啟分享", details: nil))
+      return
+    }
+    let file = exportDirectory.appendingPathComponent("futuremint-export-\(UUID().uuidString).json")
+    do {
+      try FileManager.default.createDirectory(at: exportDirectory, withIntermediateDirectories: true,
+        attributes: [.protectionKey: FileProtectionType.complete])
+      try Data(text.utf8).write(to: file, options: [.atomic, .completeFileProtection])
+    } catch {
+      try? FileManager.default.removeItem(at: file)
+      result(FlutterError(code: "export_write_failed", message: "無法建立匯出檔", details: nil))
+      return
+    }
+    let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    share.completionWithItemsHandler = { [weak self] _, _, _, _ in
+      DispatchQueue.main.async {
+        try? FileManager.default.removeItem(at: file)
+        self?.activeShare = false
+      }
+    }
+    share.popoverPresentationController?.sourceView = presenter.view
+    activeShare = true
+    presenter.present(share, animated: true)
+    result(nil)
+  }
+
   private func handleReminder(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     if call.method == "shareExport" {
-      guard let text = args["text"] as? String,
-        let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
-        var presenter = scene.windows.first(where: \.isKeyWindow)?.rootViewController else {
-        result(FlutterError(code: "share_unavailable", message: "無法開啟分享", details: nil)); return
-      }
-      while let presented = presenter.presentedViewController { presenter = presented }
-      let file = FileManager.default.temporaryDirectory.appendingPathComponent("futuremint-export-\(UUID().uuidString).json")
-      do { try text.write(to: file, atomically: true, encoding: .utf8) }
-      catch { result(FlutterError(code: "export_write_failed", message: "無法建立匯出檔", details: nil)); return }
-      let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-      share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file) }
-      share.popoverPresentationController?.sourceView = presenter.view
-      presenter.present(share, animated: true)
-      result(nil); return
+      shareExport(args["text"] as? String, result: result)
+      return
     }
+    guard let expected = args["generation"] as? Int else { result(nil); return }
     if call.method == "bind" {
-      generation += 1
-      pendingPermission?.result(nil)
-      pendingPermission = nil
-      owner = args["owner"] as? String
-      let expected = generation
-      removeOwned(expected: expected) {
-        self.state(result, account: self.owner, expected: expected)
-        if let pending = self.pendingOpenOwner, pending == self.owner {
-          self.pendingOpenOwner = nil
-          self.reminders?.invokeMethod("open", arguments: pending)
-        } else { self.pendingOpenOwner = nil }
+      guard expected > generation else { result(nil); return }
+      generation = expected
+      cancelPendingPermission()
+      let account = args["owner"] as? String
+      owner = account
+      // A deleted account must not leave its identifier behind.
+      if let forget = args["forget"] as? String {
+        UserDefaults.standard.removeObject(forKey: "futuremint.reminders.enabled.\(forget)")
+      }
+      let tapped = pendingOpenOwner
+      pendingOpenOwner = nil
+      enqueueReminderMutation { done in
+        self.removeOwned(expected: expected) {
+          self.state(result, account: account, expected: expected)
+          if expected == self.generation, let tapped, tapped == account {
+            self.reminders?.invokeMethod("open", arguments: tapped)
+          }
+          done()
+        }
       }
       return
     }
-    guard let account = args["owner"] as? String, account == owner else { result(nil); return }
-    let expected = generation
+    guard let account = args["owner"] as? String, account == owner,
+      expected == generation else { result(nil); return }
     if call.method == "status" {
       state(result, account: account, expected: expected)
       return
@@ -106,14 +166,22 @@ import UserNotifications
     }
     if call.method == "setEnabled", let value = args["enabled"] as? Bool {
       if !value {
+        cancelPendingPermission()
         UserDefaults.standard.set(false, forKey: "futuremint.reminders.enabled.\(account)")
-        removeOwned(expected: expected) { self.state(result, account: account, expected: expected) }
+        enqueueReminderMutation { done in
+          self.removeOwned(expected: expected) {
+            self.state(result, account: account, expected: expected)
+            done()
+          }
+        }
       } else {
         // Permission is requested only after the user explicitly toggles on.
-        pendingPermission = (generation: expected, result: result)
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { allowed, _ in
+        cancelPendingPermission()
+        let id = UUID()
+        pendingPermission = (id: id, result: result)
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { allowed, _ in
           DispatchQueue.main.async {
-            guard self.pendingPermission?.generation == expected else { return }
+            guard self.pendingPermission?.id == id else { return }
             self.pendingPermission = nil
             guard expected == self.generation, account == self.owner else { result(nil); return }
             UserDefaults.standard.set(allowed, forKey: "futuremint.reminders.enabled.\(account)")
@@ -125,35 +193,10 @@ import UserNotifications
     }
     if call.method == "replace" {
       let occurrences = args["occurrences"] as? [[String: Any]] ?? []
-      removeOwned(expected: expected) {
-        guard expected == self.generation, account == self.owner, self.enabled(account) else { result(nil); return }
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-          DispatchQueue.main.async {
-            guard expected == self.generation, account == self.owner,
-              settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { result(nil); return }
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let group = DispatchGroup()
-            var failed = false
-            for occurrence in occurrences.prefix(60) {
-              guard let id = occurrence["id"] as? String, id.hasPrefix(self.reminderPrefix),
-                let iso = occurrence["at"] as? String, let at = formatter.date(from: iso), at > Date() else { continue }
-              let request = SubscriptionReminderRequest.make(identifier: id, at: at, owner: account)
-              group.enter()
-              UNUserNotificationCenter.current().add(request) { error in
-                DispatchQueue.main.async {
-                  if expected != self.generation || account != self.owner {
-                    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
-                    UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
-                  } else if error != nil { failed = true }
-                  group.leave()
-                }
-              }
-            }
-            group.notify(queue: .main) {
-              result(failed ? FlutterError(code: "schedule_failed", message: "本機提醒未全部建立", details: nil) : nil)
-            }
-          }
+      enqueueReminderMutation { done in
+        self.replaceReminders(occurrences, account: account, expected: expected) { response in
+          result(response)
+          done()
         }
       }
       return
@@ -161,15 +204,54 @@ import UserNotifications
     result(FlutterMethodNotImplemented)
   }
 
+  private func replaceReminders(_ occurrences: [[String: Any]], account: String,
+    expected: Int, completion: @escaping FlutterResult) {
+    removeOwned(expected: expected) {
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        DispatchQueue.main.async {
+          guard expected == self.generation, account == self.owner, self.enabled(account),
+            settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+          else { completion(nil); return }
+          let formatter = ISO8601DateFormatter()
+          formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+          let group = DispatchGroup()
+          var failed = false
+          for occurrence in occurrences.prefix(60) {
+            guard let id = occurrence["id"] as? String, id.hasPrefix(self.reminderPrefix),
+              let iso = occurrence["at"] as? String, let at = formatter.date(from: iso), at > Date()
+            else { continue }
+            let request = SubscriptionReminderRequest.make(identifier: id, at: at, owner: account)
+            group.enter()
+            UNUserNotificationCenter.current().add(request) { error in
+              DispatchQueue.main.async {
+                if error != nil { failed = true }
+                group.leave()
+              }
+            }
+          }
+          group.notify(queue: .main) {
+            if failed && expected == self.generation {
+              completion(FlutterError(code: "schedule_failed", message: "本機提醒未全部建立", details: nil))
+            } else {
+              completion(nil)
+            }
+          }
+        }
+      }
+    }
+  }
+
   override func userNotificationCenter(_ center: UNUserNotificationCenter,
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
     if notification.request.identifier.hasPrefix(reminderPrefix) {
-      guard notification.request.content.userInfo["futuremintOwner"] as? String == owner else {
-        completionHandler([]); return
+      DispatchQueue.main.async {
+        guard let account = notification.request.content.userInfo["futuremintOwner"] as? String,
+          account == self.owner, self.enabled(account) else {
+          completionHandler([]); return
+        }
+        completionHandler([.banner, .list, .sound])
       }
-      if #available(iOS 14.0, *) { completionHandler([.banner, .list, .sound]) }
-      else { completionHandler([.alert, .sound]) }
     } else {
       super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
     }
@@ -180,9 +262,14 @@ import UserNotifications
     withCompletionHandler completionHandler: @escaping () -> Void) {
     if response.notification.request.identifier.hasPrefix(reminderPrefix),
       let tappedOwner = response.notification.request.content.userInfo["futuremintOwner"] as? String {
-      if tappedOwner == owner { reminders?.invokeMethod("open", arguments: tappedOwner) }
-      else { pendingOpenOwner = tappedOwner }
-      completionHandler()
+      DispatchQueue.main.async {
+        if tappedOwner == self.owner, self.enabled(tappedOwner) {
+          self.reminders?.invokeMethod("open", arguments: tappedOwner)
+        } else if self.generation == 0 {
+          self.pendingOpenOwner = tappedOwner
+        }
+        completionHandler()
+      }
     } else { super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler) }
   }
 }

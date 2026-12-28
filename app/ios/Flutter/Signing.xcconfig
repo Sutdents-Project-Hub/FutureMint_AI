@@ -1,0 +1,2 @@
+PRODUCT_BUNDLE_IDENTIFIER = tw.futuremint.futuremintApp
+#include? "Signing.local.xcconfig"

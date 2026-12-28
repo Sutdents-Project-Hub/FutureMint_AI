@@ -1,0 +1,4 @@
+// Copy to Signing.local.xcconfig and enter the student's Apple Developer Team ID.
+// Register a new Bundle ID under the student team and use it for a new App Store Connect record.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER =

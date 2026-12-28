@@ -1,8 +1,10 @@
 """Synthetic read-only release contract regressions; no external requests."""
 import copy
+from pathlib import Path
+import tempfile
 import unittest
 
-from check_release_readiness import check_readiness, public_url
+from check_release_readiness import check_android_release, check_readiness, public_url
 
 
 class ReleaseReadinessTests(unittest.TestCase):
@@ -15,14 +17,14 @@ class ReleaseReadinessTests(unittest.TestCase):
             'SUPPORT_EMAIL': 'support@synthetic-futuremint.app',
         }
         self.health = {'status': 'ok', 'mode': 'hosted', 'dataProvider': 'postgres',
-                       'aiProvider': 'liangjie'}
+                       'aiProvider': 'openai'}
         self.policy = {
             'servicePolicyVersion': 'tw-service-age-15-in-app-v2', 'minimumAge': 15,
             'country': 'TW', 'guardianRequiredUnder18': True, 'eligibilityRequired': True,
             'guardianConsentMethod': 'in-app',
             'privacyPolicyVersion': 'synthetic-v1', 'registrationEnabled': True,
             'mailEnabled': True, 'emailVerificationRequired': True,
-            'ai': {'provider': 'liangjie', 'reviewed': True, 'model': 'synthetic-model',
+            'ai': {'provider': 'openai', 'reviewed': True, 'model': 'synthetic-model',
                    'policyVersion': 'synthetic-ai-v1', 'dataRecipients': ['Synthetic recipient'],
                    'dataTerms': 'Synthetic terms'},
         }
@@ -73,6 +75,27 @@ class ReleaseReadinessTests(unittest.TestCase):
         self.policy['ai']['provider'] = 'demo'
         self.assertIn('外部 AI 公開政策', self.blocked())
 
+    def test_alternate_provider_is_blocked_even_if_both_endpoints_agree(self):
+        self.health['aiProvider'] = self.policy['ai']['provider'] = 'liangjie'
+        self.assertEqual(self.blocked(), {'外部 AI 公開政策'})
+
+    def test_android_checks_upload_signing_and_play_version_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            signing = Path(temp) / 'key.properties'
+            self.assertEqual([check.passed for check in check_android_release('42', signing)],
+                             [True, False])
+            signing.touch()
+            for number in ('', '0', '-1', '01', '2100000001', '999999999999', '1.2'):
+                with self.subTest(number=number):
+                    self.assertEqual([check.passed for check in check_android_release(number, signing)],
+                                     [False, True])
+            self.assertTrue(all(check.passed for check in check_android_release('2100000000', signing)))
+
+    def test_default_development_operator_is_blocked_before_network(self):
+        self.config['SERVICE_OPERATOR'] = 'FutureMint AI development'
+        self.assertEqual(self.blocked(), {'SERVICE_OPERATOR'})
+        self.assertEqual(self.requests, [])
+
     def test_disabled_registration_or_missing_eligibility_blocks(self):
         self.policy['registrationEnabled'] = False
         self.policy['eligibilityRequired'] = False
@@ -80,7 +103,7 @@ class ReleaseReadinessTests(unittest.TestCase):
 
     def test_memory_repository_and_provider_mismatch_block(self):
         self.health['dataProvider'] = 'memory'
-        self.health['aiProvider'] = 'openai'
+        self.health['aiProvider'] = 'demo'
         self.assertTrue({'持久化模式', 'AI 設定一致'} <= self.blocked())
 
     def test_unsafe_urls_stop_before_network_requests(self):

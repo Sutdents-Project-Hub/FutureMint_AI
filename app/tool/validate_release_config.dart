@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:futuremint_app/core/release_config.dart';
+import '../lib/core/release_config.dart';
 
 void main() {
   final env = Platform.environment;

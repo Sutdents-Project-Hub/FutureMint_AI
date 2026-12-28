@@ -20,6 +20,13 @@ for app in apps:
     metadata = plistlib.loads((app / 'Info.plist').read_bytes())
     if metadata.get('UIDeviceFamily') != [1]:
         raise SystemExit('Release rejected: built app is not iPhone only.')
+    if metadata.get('UISupportedInterfaceOrientations') != ['UIInterfaceOrientationPortrait']:
+        raise SystemExit('Release rejected: built app is not portrait only.')
+    if metadata.get('CFBundleDevelopmentRegion') != 'zh-Hant':
+        raise SystemExit('Release rejected: built app development language is not zh-Hant.')
+    privacy = plistlib.loads((app / 'PrivacyInfo.xcprivacy').read_bytes())
+    if privacy.get('NSPrivacyTracking') is not False:
+        raise SystemExit('Release rejected: app privacy manifest does not disable tracking.')
 PYVERIFY
 artifact_dir="${app_dir}/build/release-ios/$(basename "${stage_root}")"
 mkdir -p "${artifact_dir}"
