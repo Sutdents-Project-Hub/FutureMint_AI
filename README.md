@@ -6,7 +6,7 @@ FutureMint AI 是給青少年的繁體中文金錢決策教練。從「今天買
 
 **1.0.0 尚未上線或送審。** 本機可用合成資料試用，也能啟動 API 測試帳號流程。正式平台為 iPhone 與 Android，沒有 iPad 版。Web 只供測試。
 
-Railway 專案已建立，尚未部署。舊版仍在 Coolify 執行，自動部署已關閉。舊資料不搬移，停用舊服務需另行授權。詳見[部署指南](docs/deployment.md)。
+後端與資料庫已部署到 Railway（新加坡），並以合成帳號驗收。App 尚未重新打包。舊版仍在 Coolify 執行，自動部署已關閉。舊資料不搬移，停用舊服務需另行授權。詳見[部署指南](docs/deployment.md)。
 
 ## 主要功能
 
@@ -22,7 +22,7 @@ Railway 專案已建立，尚未部署。舊版仍在 Coolify 執行，自動部
 iPhone / Android / 測試用 Web（Flutter）
   ├─ 訪客模式 → 裝置記憶體中的合成資料
   └─ 帳號模式 → Fastify API
-                  ├─ PostgreSQL 17
+                  ├─ PostgreSQL
                   ├─ AI 供應商（選用）
                   ├─ SMTP（選用）
                   └─ 證交所延遲行情

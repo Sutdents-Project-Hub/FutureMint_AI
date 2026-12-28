@@ -4,7 +4,7 @@
 
 - 本檔適用於整個 `FutureMint AI` repository；子目錄若有更具體的 `AGENTS.md`，只在該範圍內補充本檔。
 - 依序遵守使用者當次指示、本檔、根目錄 `README.md`、`docs/` 與元件 README；內容衝突時先停止並確認。
-- 目前階段：正式產品準備，尚未公開上線。新正式環境選定 Railway（Singapore），專案已建立但尚未部署；舊版仍在 Coolify 執行且自動部署已關閉，舊資料不搬移，停用需另外授權。
+- 目前階段：正式產品準備，尚未公開上線。新正式環境為 Railway（Singapore），API 與 PostgreSQL 已部署並以合成帳號驗收，App 尚未重新打包；舊版仍在 Coolify 執行且自動部署已關閉，舊資料不搬移，停用需另外授權。
 - Git repository 名稱：`FutureMint_AI`。全新專案的初始 branch 為 `main`。
 - Project slug：`futuremint-ai`。
 - 本機 Docker Compose project：`futuremint_ai`；主要 `compose.yaml` 必須明確設定頂層 `name: futuremint_ai`。

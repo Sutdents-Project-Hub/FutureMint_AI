@@ -5,22 +5,24 @@
 | 環境 | 用途 | 狀態 |
 |---|---|---|
 | 本機 | 開發與測試。根目錄 `compose.yaml` 啟動 `postgres`、`api`、`web` 三個容器，只供整合驗證，不是正式入口 | 可用 |
-| Railway（Singapore） | 正式環境 | 專案已建立，API 與資料庫尚未部署 |
+| Railway（Singapore） | 正式環境 | API 與資料庫已部署，2026-12-28 以合成帳號驗收，見 2.5。網址 `https://futuremint-ai-api-production.up.railway.app` |
 | Coolify（自架） | 舊版 API 與資料庫 | 仍執行舊版，API 自動部署已關閉。舊資料不搬到 Railway，停用需另外授權。見第 11 節 |
 | App Store、Google Play | App 發行 | 尚未送審。App 版本 1.0.0+1，將由學生的開發者帳號重新打包 |
 
 部署單位只有兩個：
 
-- **API**：`backend/Dockerfile`，port 3000，健康檢查 `GET /api/health`，對外路徑 `/api/*`、`/privacy`、`/support`、`/account/*`、`/public.css`、`/account-actions.js`、`/app-icon.png`。
-- **PostgreSQL 17**：只供 API 由私有網路連線，不公開。
+- **API**：`backend/Dockerfile`，預設 port 3000，Railway 由平台指定 `PORT`，健康檢查 `GET /api/health`，對外路徑 `/api/*`、`/privacy`、`/support`、`/account/*`、`/public.css`、`/account-actions.js`、`/app-icon.png`。
+- **PostgreSQL**：只供 API 由私有網路連線，不公開。正式環境是 18，本機 Compose 與 CI 是 17。
 
 測試用 Web（`app/Dockerfile`）不在正式環境建立。平台只讀 GitHub 上的 commit，未推送的修改不會部署；API 部署成功也不代表 App 已發布。
 
-## 2. Railway：第一次部署
+## 2. Railway：設定與驗收
+
+本節是正式環境目前的設定，也是重建時的步驟。
 
 ### 2.1 GitHub 來源
 
-1. 由 GitHub 組織 `Sutdents-Project-Hub` 的擁有者到 [Railway GitHub App](https://github.com/apps/railway-app) 按 Install 或 Configure，選「Only select repositories」，只勾 `FutureMint_AI`。不是擁有者時，GitHub 會送出申請，要等擁有者核准。
+1. 由 GitHub 組織 `Sutdents-Project-Hub` 的擁有者到 [Railway GitHub App](https://github.com/apps/railway-app) 按 Install 或 Configure，授權範圍要包含 `FutureMint_AI`。不是擁有者時，GitHub 會送出申請，要等擁有者核准。
 2. Railway 專案至少有一位成員，在自己的 Railway 帳號連結 GitHub，且該 GitHub 帳號對此 repository 有貢獻者權限。
 3. 在專案新增服務，選 GitHub Repo → `FutureMint_AI`，然後依下表設定。
 
@@ -29,16 +31,18 @@
 | 服務名稱 | `futuremint-ai-api` |
 | Root Directory | `/backend` |
 | Branch | `main` |
-| Wait for CI | 開啟，測試沒過就不部署 |
+| Wait for CI | 開啟，測試沒過就不自動部署 |
 | Region | Southeast Asia（Singapore），`asia-southeast1-eqsg3a` |
 | Healthcheck Path | `/api/health` |
 | Watch Paths | `/backend/**`，只改 App 時不重建後端 |
+
+CI 含 iOS 建置，GitHub 沒有 macOS 主機可用時該工作會被取消，整次 CI 就不算通過。這時先確認其他工作都通過，再重跑該工作，或在 Railway 手動部署最新的 commit。
 
 依據：[GitHub 自動部署](https://docs.railway.com/deployments/github-autodeploys)、[Monorepo](https://docs.railway.com/deployments/monorepo)、[地區](https://docs.railway.com/deployments/regions)、[健康檢查](https://docs.railway.com/deployments/healthchecks)。
 
 ### 2.2 資料庫
 
-1. 新增 PostgreSQL。**先選 Singapore 再寫入資料**，日後搬地區會停機。
+1. 用 Railway 的 PostgreSQL 範本建立。**先選 Singapore 再寫入資料**，日後搬地區會停機。服務與硬碟（Volume）的地區分開設定，兩者都要確認。
 2. 不開啟 Public Access。API 的 `DATABASE_URL` 填私有網址參照 `${{Postgres.DATABASE_URL}}`（`Postgres` 換成實際服務名稱），不得使用 `DATABASE_PUBLIC_URL`。
 3. 填 `DATABASE_SSL=false`。同環境私有網路已由 [WireGuard 加密](https://docs.railway.com/networking/private-networking)；平台資料庫憑證是自簽的，開啟驗證反而無法連線。不得改用公開網址並略過憑證檢查。
 4. 不開啟資料庫備份，見第 8 節。
@@ -58,8 +62,8 @@
 
 下列兩項不影響啟動，但缺少時對應功能停用：
 
-- `OPENAI_API_KEY`：系統 AI 回「尚未設定」。
-- `AI_CREDENTIAL_ENCRYPTION_KEY`：自備金鑰停用。以 `openssl rand -base64 32` 產生後填入 Railway。遺失就無法解密已保存的金鑰，可在密碼管理工具等受控的加密位置保留一份，不留明文副本。
+- `OPENAI_API_KEY`：系統 AI 回「尚未設定」。此變數已[封存](https://docs.railway.com/variables#sealed-variables)，專案成員與 API 都讀不到原值；更換時直接填新值再部署。
+- `AI_CREDENTIAL_ENCRYPTION_KEY`：自備金鑰停用。以 `openssl rand -base64 32` 產生後填入 Railway。輪替時要讀出舊值，所以不封存。遺失就無法解密已保存的金鑰，可在密碼管理工具等受控的加密位置保留一份，不留明文副本。
 
 `PORT` 與 `RAILWAY_PUBLIC_DOMAIN` 由 Railway 提供，不要手動設定。
 
@@ -70,7 +74,7 @@
 3. 內容確認後，在 Railway 填齊變數並部署。部署紀錄依序出現：設定檢查通過、migration 001–013 套用、開始監聽。設定有誤時，只會列出變數名稱後結束。
 4. `GET /api/health` 回 200 並含 `status`、`version`、`mode`、`aiProvider`、`dataProvider`、`requestId`；資料庫不通時回 503。
 
-自訂網域的 DNS、憑證與正式網址尚未決定，也尚未驗證。
+目前使用 Railway 產生的網址，憑證由平台管理。自訂網域尚未設定；日後更換時，App 的正式設定也要改並重新打包。
 
 ### 2.5 驗收順序
 
@@ -81,7 +85,7 @@
 5. 用合成文字試系統 AI；再用 18 歲以上的合成帳號試自備金鑰的驗證、切換、重新同意與移除。
 6. 最後才把 API 網址寫進 App 的正式設定並打包（第 7 節）。
 
-以上都尚未執行。
+2026-12-28 已完成第 1、2、4、5 項。第 3 項已確認偽造的 `X-Real-IP` 無效，且平台紀錄的來源是實際 IP；第二個網路尚未實測。第 6 項尚未打包。結果見[測試與驗收](testing.md)。
 
 ## 3. AI 供應商
 

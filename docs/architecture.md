@@ -6,7 +6,7 @@ FutureMint AI 由三個執行單位組成：手機 App、Fastify API、PostgreSQ
 flowchart LR
     App["iPhone／Android App<br/>Flutter"] -->|"HTTPS JSON + Bearer"| API["Fastify API<br/>Node.js 26"]
     Web["測試用 Web<br/>Flutter Web + Nginx"] -->|"HTTPS JSON + Bearer"| API
-    API --> DB[("PostgreSQL 17<br/>私有網路")]
+    API --> DB[("PostgreSQL<br/>私有網路")]
     API -->|"HTTPS"| AI["AI 供應商<br/>OpenAI／Anthropic／Google／xAI"]
     API -->|"HTTPS"| TWSE["證交所 OpenAPI"]
     API -.->|"SMTP，可選"| Mail["郵件服務"]

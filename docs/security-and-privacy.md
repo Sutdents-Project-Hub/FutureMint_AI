@@ -115,7 +115,7 @@ Flutter 建置只帶公開設定：`API_BASE_URL`、`PRIVACY_POLICY_URL`、`SUPP
 - 年齡與監護人是聲明，不是身分驗證；正式的未成年人營運條件尚待查核。
 - 註冊時 Email 重複會回 409，可探測某 Email 是否已註冊。
 - 沒有 CAPTCHA 與網站防火牆；防濫用靠限流與額度。
-- 來源 IP 的正確性取決於平台代理設定，部署後必須實測。
+- 來源 IP 的正確性取決於平台代理設定，換平台或代理時必須重新實測。
 - 內容安全規則是簡單的第一道邊界。
 - 匯出檔為明文。
 - 不建立資料庫備份，資料庫損毀時無法復原。
@@ -124,17 +124,17 @@ Flutter 建置只帶公開設定：`API_BASE_URL`、`PRIVACY_POLICY_URL`、`SUPP
 
 ## 上線前檢查清單
 
-- [ ] 平台帳號與 GitHub 組織都啟用 MFA；GitHub App 只授權本 repository。
-- [ ] 資料庫不公開，API 用私有網址連線，並使用獨立的強密碼。
-- [ ] 全站 HTTPS；`ALLOWED_ORIGINS` 不含 `*`。
+- [ ] 平台帳號與 GitHub 組織都啟用 MFA；GitHub App 的授權範圍由組織擁有者確認。
+- [x] 資料庫不公開，API 用私有網址連線，並使用獨立的強密碼。
+- [x] 全站 HTTPS；`ALLOWED_ORIGINS` 不含 `*`。
 - [ ] 所有秘密只在 runtime；截圖與紀錄前先遮蔽。曾貼在聊天、截圖或日誌的金鑰已更換。
 - [ ] `AI_CREDENTIAL_ENCRYPTION_KEY` 已產生，並依 [部署說明](deployment.md) 受控保存；遺失無法解密使用者金鑰。
-- [ ] 在非正式環境讀過 `/privacy` 與 `/support` 兩種語言後，才在正式環境設 `PRIVACY_POLICY_REVIEWED=true`。
+- [x] 在非正式環境讀過 `/privacy` 與 `/support` 兩種語言後，才在正式環境設 `PRIVACY_POLICY_REVIEWED=true`。
 - [ ] 核對各 AI 供應商的處理地區、次級處理者與刪除方式，與公開說明一致。
-- [ ] `AI_BYOK_PROVIDERS` 不含 `gemini`（原因見 [部署說明](deployment.md)）。
-- [ ] 來源 IP 設定已用兩個不同網路實測，偽造標頭被覆寫。
+- [x] `AI_BYOK_PROVIDERS` 不含 `gemini`（原因見 [部署說明](deployment.md)）。
+- [ ] 來源 IP 設定已用兩個不同網路實測。偽造標頭被覆寫已確認，尚缺第二個網路。
 - [ ] `npm audit` 無高風險弱點；CI 通過。
-- [ ] 合成帳號走完註冊、年齡聲明、記帳、重新部署後仍在、匯出與刪除。
-- [ ] 日誌抽查沒有 token、密碼、金鑰、記帳原文或連線字串。
-- [ ] 平台的資料庫備份排程已關閉，`BACKUP_RETENTION_DAYS` 為 `0`，隱私頁顯示不建立定期備份。日後啟用時，先做隔離還原與刪除對帳。
+- [x] 合成帳號走完註冊、年齡聲明、記帳、重新部署後仍在、匯出與刪除。
+- [x] 日誌抽查沒有 token、密碼、金鑰、記帳原文或連線字串。
+- [x] 平台的資料庫備份排程已關閉，`BACKUP_RETENTION_DAYS` 為 `0`，隱私頁顯示不建立定期備份。日後啟用時，先做隔離還原與刪除對帳。
 - [ ] 客服信箱有人定期收信。

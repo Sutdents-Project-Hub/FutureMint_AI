@@ -2,7 +2,7 @@
 
 Fastify API。負責帳號、記帳、訂閱、家庭摘要、學習計畫、AI 呼叫與公開隱私頁。App 與 Web 只經由這支 API 存取資料與 AI，不持有資料庫連線字串，也不內建或保存 AI 金鑰。
 
-技術：Node.js 26 LTS（`.nvmrc` 為 26.15.1）、TypeScript 7、Fastify 5、PostgreSQL 17、Zod、Vitest。套件管理用 npm。
+技術：Node.js 26 LTS（`.nvmrc` 為 26.15.1）、TypeScript 7、Fastify 5、PostgreSQL（正式環境 18，本機與 CI 17）、Zod、Vitest。套件管理用 npm。
 
 整體設計見 [架構](../docs/architecture.md)；資料表見 [資料與保存](../docs/data-and-storage.md)；安全規則見 [安全與隱私](../docs/security-and-privacy.md)；供應商見 [外部整合](../docs/integrations.md)；環境變數與部署見 [部署](../docs/deployment.md)。
 
