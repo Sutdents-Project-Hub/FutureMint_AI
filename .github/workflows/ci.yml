@@ -36,13 +36,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.23.4
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - name: Install API dependencies
         run: npm ci
-      - name: Audit production dependencies
-        run: npm run audit:production
+      - name: Audit API dependencies
+        run: npm audit --audit-level=high
       - name: Run API tests
         run: npm test
       - name: Typecheck API
@@ -64,7 +64,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.9
+          flutter-version: 3.47.8
           channel: stable
           cache: true
       - name: Install Flutter dependencies
@@ -101,7 +101,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.9
+          flutter-version: 3.47.8
           channel: stable
           cache: true
       - name: Install Flutter dependencies
