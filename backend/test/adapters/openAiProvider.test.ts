@@ -14,8 +14,8 @@ const resultOf = (text: string, type = "output_text") => new Response(JSON.strin
 }), { headers: { "content-type": "application/json" } });
 const input = { text: "早餐 65", locale: "zh-TW" as const, referenceTime: "2026-10-01T08:00:00+08:00" };
 const completion = (value: unknown) => ({ text: JSON.stringify(value) });
-const capture = { drafts: [{ type: "expense", amountMinor: 65, category: "food", merchant: "早餐", occurredAt: input.referenceTime,
-  recurrence: null, split: null, spendingIntent: "uncertain", intentReason: null, confidence: 0.8, missingFields: [] }],
+const capture = { drafts: [{ type: "expense", amountTwd: 65, category: "food", merchant: "早餐", occurredAt: input.referenceTime,
+  recurrence: null, splitParticipants: null, spendingIntent: "uncertain", intentReason: null, confidence: 0.8, missingFields: [] }],
   clarificationQuestion: null, rejectedReason: null };
 const provider = (create: ReturnType<typeof vi.fn>, options = {}) => new StructuredAiProvider({ transport: { generate: create }, model: "test-model", ...options });
 

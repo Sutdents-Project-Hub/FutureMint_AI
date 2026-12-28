@@ -65,25 +65,44 @@ export interface ProviderOptions {
   policy?: AiPolicyMetadata;
 }
 
-const commonSimplifiedCharacters =
-  /[这国们为发现后过还与来对将让时风险报资产长积钱学习简体说问应该没从进选择类订阅实频]/u;
-const traditionalChineseText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(max)
-    .refine((value) => /\p{Script=Han}/u.test(value), {
-      message: "AI 回覆必須包含繁體中文。",
-    })
-    .refine((value) => !commonSimplifiedCharacters.test(value), {
-      message: "AI 回覆不得使用常見簡體字。",
-    });
+// The App shows fixed wording instead of these texts, so their content never fails a reply.
+const unusedModelText = z.string().max(2_000).nullable().optional();
 
+// Models return a bare date or drop the offset at times. Both are unambiguous here.
+// "Next month" may come back as a month: the draft starts on its first day and asks for the date.
+const monthOnly = /^\d{4}-(?:0[1-9]|1[0-2])$/u;
+const modelMoment = z.union([z.string().datetime({ offset: true, local: true }), z.string().date(), z.string().regex(monthOnly)]);
+const taipeiDate = (value: string): string => new Date(new Date(value).getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+const toMoment = (value: string, referenceTime: string): string => {
+  if (value.includes("T")) return /(?:Z|[+-]\d{2}:?\d{2})$/u.test(value) ? value : `${value}+08:00`;
+  const today = taipeiDate(referenceTime);
+  if (value === today || value === today.slice(0, 7)) return referenceTime;
+  return `${monthOnly.test(value) ? `${value}-01` : value}T12:00:00+08:00`;
+};
+
+// A model that converts to cents returns exactly 100 times an amount the user wrote.
+// 5千 and 3 張每張 200 can produce the same ratio, so those amounts are left alone.
+const looksLikeCents = (amount: number, text: string): boolean => {
+  const plain = text.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/gu, "");
+  if (/[\d一二兩三四五六七八九十][百千萬万k]/iu.test(plain)) return false;
+  const numbers = [...plain.matchAll(/(\d+(?:\.\d+)?)\s*([張個份瓶杯本次人位天週周月年片盒包支枝條件顆雙組堂趟罐碗袋]?)/gu)]
+    .map(([, value, counter]) => ({ value: Number(value), isCount: counter !== "" }));
+  const written = (value: number) => numbers.some((number) => number.value === value);
+  return !written(amount) && written(amount / 100)
+    && !numbers.some(({ value, isCount }) => isCount && written(amount / value));
+};
+
+// The API refuses a share below 1 dollar, so such a draft keeps the full amount.
+const splitFor = (amount?: number | null, participants?: number | null) => {
+  const share = amount && participants ? Math.round(amount / participants) : 0;
+  return share < 1 ? {} : { split: { participants: participants!, userShareMinor: share } };
+};
+
+// The model works in whole dollars (amountTwd). A field named "minor" makes it multiply by 100.
 const draftSchema = z
   .object({
     type: z.enum(moneyEventTypes),
-    amountMinor: z
+    amountTwd: z
       .number()
       .int()
       .positive()
@@ -92,27 +111,17 @@ const draftSchema = z
       .optional(),
     category: z.enum(moneyCategories),
     merchant: z.string().trim().min(1).max(80).nullable().optional(),
-    occurredAt: z.string().datetime({ offset: true }),
+    occurredAt: modelMoment,
     recurrence: z
       .object({
         billingCycle: z.enum(billingCycles),
-        nextBillingAt: z
-          .string()
-          .datetime({ offset: true })
-          .nullable()
-          .optional(),
+        nextBillingAt: modelMoment.nullable().optional(),
       }).strict()
       .nullable()
       .optional(),
-    split: z
-      .object({
-        participants: z.number().int().min(2).max(20),
-        userShareMinor: z.number().int().positive().max(100_000_000),
-      }).strict()
-      .nullable()
-      .optional(),
+    splitParticipants: z.number().int().min(2).max(20).nullable().optional(),
     spendingIntent: z.enum(spendingIntents).nullable().optional(),
-    intentReason: traditionalChineseText(160).nullable().optional(),
+    intentReason: unusedModelText,
     confidence: z.number().min(0).max(1),
     missingFields: z.array(z.string().max(80)).max(5),
   })
@@ -138,10 +147,10 @@ const draftSchema = z
         message: "非訂閱事件不得含計費週期。",
       });
     }
-    if (draft.type === "income" && draft.split) {
+    if (draft.type === "income" && draft.splitParticipants) {
       context.addIssue({
         code: "custom",
-        path: ["split"],
+        path: ["splitParticipants"],
         message: "收入事件不使用分帳。",
       });
     }
@@ -156,8 +165,8 @@ const draftSchema = z
 
 const captureOutputSchema = z.object({
   drafts: z.array(draftSchema).max(5),
-  clarificationQuestion: traditionalChineseText(100).nullable().optional(),
-  rejectedReason: traditionalChineseText(120).nullable().optional(),
+  clarificationQuestion: unusedModelText,
+  rejectedReason: unusedModelText,
 }).strict();
 
 const topicSelectionSchema = z.object({ topic: z.enum(educationTopics) }).strict();
@@ -179,12 +188,12 @@ const captureJsonSchema = {
         additionalProperties: false,
         required: [
           "type",
-          "amountMinor",
+          "amountTwd",
           "category",
           "merchant",
           "occurredAt",
           "recurrence",
-          "split",
+          "splitParticipants",
           "spendingIntent",
           "intentReason",
           "confidence",
@@ -192,7 +201,7 @@ const captureJsonSchema = {
         ],
         properties: {
           type: { type: "string", enum: moneyEventTypes },
-          amountMinor: { type: ["integer", "null"], minimum: 1, maximum: 100_000_000 },
+          amountTwd: { type: ["integer", "null"], minimum: 1, maximum: 100_000_000 },
           category: { type: "string", enum: moneyCategories },
           merchant: { type: ["string", "null"], maxLength: 80 },
           occurredAt: { type: "string" },
@@ -210,20 +219,7 @@ const captureJsonSchema = {
               { type: "null" },
             ],
           },
-          split: {
-            anyOf: [
-              {
-                type: "object",
-                additionalProperties: false,
-                required: ["participants", "userShareMinor"],
-                properties: {
-                  participants: { type: "integer", minimum: 2, maximum: 20 },
-                  userShareMinor: { type: "integer", minimum: 1, maximum: 100_000_000 },
-                },
-              },
-              { type: "null" },
-            ],
-          },
+          splitParticipants: { type: ["integer", "null"], minimum: 2, maximum: 20 },
           spendingIntent: {
             type: ["string", "null"],
             enum: [...spendingIntents, null],
@@ -364,6 +360,9 @@ export class StructuredAiProvider implements AiProvider {
       catch (error) {
         const rateLimited = error instanceof DomainError && error.code === "ai_rate_limited";
         const invalid = error instanceof z.ZodError || (error instanceof DomainError && error.code === "ai_invalid_output");
+        // Field paths only: never the model's text or the user's input.
+        if (invalid) this.logger({ event: `${this.provider}_ai_invalid_output`, attempt: budget.calls,
+          fields: error instanceof z.ZodError ? [...new Set(error.issues.map((issue) => issue.path.join(".")))].slice(0, 10) : [] });
         if ((!rateLimited && !invalid) || budget.calls >= 2) throw error;
         if (rateLimited) {
           const delay = (error as DomainError & { retryDelayMs: number }).retryDelayMs;
@@ -390,7 +389,7 @@ export class StructuredAiProvider implements AiProvider {
             {
               role: "system",
               content:
-                `你是青少年金錢事件解析器。只抽取已發生的收入、支出或訂閱；否定句不得建立草稿。金額不可猜測。對支出與訂閱提供 need、want 或 uncertain 建議與非責備理由；資訊不足必須選 uncertain，這只是可修改建議。收入的 spendingIntent 與 intentReason 都輸出 null。只輸出一個 JSON object，不得加上 Markdown 或解釋。JSON Schema：${JSON.stringify(captureJsonSchema)}`,
+                `你是青少年金錢事件解析器。只抽取已發生的收入或支出，以及使用中或即將扣款的訂閱（occurredAt 填預定扣款日）；沒有買、已取消等否定句不得建立草稿。amountTwd 是新臺幣「元」的整數，照文字中的金額填寫，例如「75 元」填 75，不得換算成分或乘以 100；沒有寫金額時填 null 並在 missingFields 加入 amountTwd，不可猜測。多人分攤時 amountTwd 填整筆總額，splitParticipants 填含本人的總人數；沒有分攤填 null。occurredAt 用臺灣時間的 ISO 8601，例如 2026-07-13T12:00:00+08:00；昨天等相對日期依 referenceTime 換算，沒有提到日期就用 referenceTime。對支出與訂閱提供 need、want 或 uncertain 建議與非責備理由；資訊不足必須選 uncertain，這只是可修改建議。收入的 spendingIntent 與 intentReason 都輸出 null。只輸出一個 JSON object，不得加上 Markdown 或解釋。JSON Schema：${JSON.stringify(captureJsonSchema)}`,
             },
             {
               role: "user",
@@ -402,20 +401,24 @@ export class StructuredAiProvider implements AiProvider {
             },
           ],
         },
-        (value) => captureOutputSchema.parse(value), captureJsonSchema, "capture",
+        (value) => {
+          const output = captureOutputSchema.parse(value);
+          if (output.drafts.some(({ amountTwd }) => amountTwd != null && looksLikeCents(amountTwd, input.text))) throw invalidOutput();
+          return output;
+        }, captureJsonSchema, "capture",
       );
       return {
         ...this.metadata,
         drafts: parsed.drafts.map((draft) => ({
           draftId: randomUUID(),
           type: draft.type,
-          ...(draft.amountMinor == null
+          ...(draft.amountTwd == null
             ? {}
-            : { amountMinor: draft.amountMinor }),
+            : { amountMinor: draft.amountTwd }),
           currency: "TWD",
           category: draft.category,
           ...(draft.merchant == null ? {} : { merchant: draft.merchant }),
-          occurredAt: draft.occurredAt,
+          occurredAt: toMoment(draft.occurredAt, input.referenceTime),
           ...(draft.recurrence == null
             ? {}
             : {
@@ -423,10 +426,10 @@ export class StructuredAiProvider implements AiProvider {
                   billingCycle: draft.recurrence.billingCycle,
                   ...(draft.recurrence.nextBillingAt == null
                     ? {}
-                    : { nextBillingAt: draft.recurrence.nextBillingAt }),
+                    : { nextBillingAt: toMoment(draft.recurrence.nextBillingAt, input.referenceTime) }),
                 },
               }),
-          ...(draft.split == null ? {} : { split: draft.split }),
+          ...splitFor(draft.amountTwd, draft.splitParticipants),
           ...(draft.type === "income"
             ? {}
             : {
@@ -437,12 +440,21 @@ export class StructuredAiProvider implements AiProvider {
                   : "AI 沒有足夠情境判斷，請依當時狀況自行確認。",
               }),
           confidence: draft.confidence,
-          missingFields: draft.missingFields.filter((field) => ["amountMinor", "merchant", "occurredAt", "category", "type"].includes(field)),
+          missingFields: [
+            ...(draft.amountTwd == null ? ["amountMinor"] : []),
+            ...new Set([
+              ...(monthOnly.test(draft.occurredAt) ? ["occurredAt"] : []),
+              ...draft.missingFields.filter((field) => ["merchant", "occurredAt", "category", "type"].includes(field)),
+            ]),
+          ],
           needsConfirmation: true,
           ...this.metadata,
         })),
-        clarificationQuestion: parsed.clarificationQuestion ? "請補充這筆紀錄的金額、時間與用途，再確認草稿內容。" : undefined,
-        rejectedReason: parsed.rejectedReason ? "目前無法辨識可保存的已發生收支，請改用明確的事件描述。" : undefined,
+        clarificationQuestion: parsed.drafts.some((draft) => taipeiDate(toMoment(draft.occurredAt, input.referenceTime)) > taipeiDate(input.referenceTime))
+          ? "有草稿的日期在未來，記下後會算進那個月的支出。還沒付款可以先捨棄，改到訂閱頁設定提醒。"
+          : parsed.drafts.length && parsed.clarificationQuestion ? "請補充這筆紀錄的金額、時間與用途，再確認草稿內容。" : undefined,
+        // The absence of drafts decides this, not the model: small talk may come back without a reason.
+        rejectedReason: parsed.drafts.length === 0 ? "目前無法辨識可保存的已發生收支，請改用明確的事件描述。" : undefined,
       };
     } catch (error) {
       if (error instanceof DomainError) throw error;
