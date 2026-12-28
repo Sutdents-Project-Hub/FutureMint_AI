@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>FutureMint AI 頁首與搜尋結果圖</title>
+<!-- 由 render.sh 開啟：creative.html?asset=header 或 ?asset=search。加上 &guide=1 會標出 Apple 的安全範圍。 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;900&display=block">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { overflow: hidden; background: #6a57d2; font-family: "Chiron GoRound TC", sans-serif; }
+  .stage { position: absolute; inset: 0 auto auto 0; overflow: hidden; display: none; }
+  body.header .stage.header, body.search .stage.search { display: block; }
+  .stage > * { position: absolute; }
+  .guide { display: none; border: 6px dashed #ff2d55; z-index: 9; }
+  body.guides .guide { display: block; }
+  img { filter: drop-shadow(0 34px 40px rgba(33, 22, 98, .34)); }
+
+  .header { width: 3840px; height: 1646px; background: radial-gradient(1900px 1250px at 50% 42%, #8b78ea, #6a57d2 62%, #5643bd); }
+  .header .hill { left: -240px; bottom: -790px; width: 4320px; height: 1390px; border-radius: 50%; background: #5a48c4; }
+  .header .hill.front { left: 260px; bottom: -1000px; width: 3320px; height: 1390px; background: #4c3bb2; }
+  .header .guide { left: 1097px; top: 493px; width: 1646px; height: 661px; }
+
+  .search { width: 3840px; height: 2560px; background: #e4defd; color: #1b1b2a; }
+  .search .guide { left: 836px; top: 765px; width: 2168px; height: 1030px; }
+  .search h1 { left: 836px; top: 800px; font-size: 206px; font-weight: 900; line-height: 1.16; letter-spacing: -3px; }
+  .search h1 em { font-style: normal; color: #5f4cc9; }
+  .search p { left: 842px; top: 1306px; font-size: 74px; font-weight: 500; color: #4b4866; }
+  .search .bubble {
+    left: 842px; top: 1466px; padding: 44px 70px; border-radius: 80px 80px 80px 16px; background: #5f4cc9;
+    color: #fff; font-size: 100px; font-weight: 900; box-shadow: 0 40px 60px -20px #8f80d8;
+  }
+  .phone { left: 1950px; top: 300px; width: 1080px; padding: 26px; border-radius: 166px; background: #15141f; box-shadow: 0 0 0 6px #4a4760, 0 70px 110px -30px #8f80d8; }
+  .phone img { display: block; width: 100%; border-radius: 142px; filter: none; }
+  svg { fill: #d3c9fb; }
+</style>
+<div class="stage header">
+  <svg style="left:-330px;top:-420px;width:1500px;fill:#7a67de;opacity:.75" viewBox="0 0 100 100"><path d="M50 9C60-2 82-3 92 8s9 32-1 42c10 10 12 31 1 42s-32 10-42-1c-10 11-31 12-42 1s-9-32 1-42C-1 40-3 19 8 8s32-10 42 1Z"/></svg>
+  <svg style="right:-380px;top:-300px;width:1560px;fill:#7a67de;opacity:.75" viewBox="0 0 100 100"><path d="M50 9C60-2 82-3 92 8s9 32-1 42c10 10 12 31 1 42s-32 10-42-1c-10 11-31 12-42 1s-9-32 1-42C-1 40-3 19 8 8s32-10 42 1Z"/></svg>
+  <div class="hill"></div><div class="hill front"></div>
+  <img src="art/header-props-left.webp" style="left:300px;top:560px;width:760px" alt="">
+  <img src="art/header-props-right.webp" style="right:300px;top:560px;width:760px" alt="">
+  <img src="art/header-lineup.webp" style="left:1140px;top:492px;width:1560px" alt="">
+  <div class="guide"></div>
+</div>
+<div class="stage search">
+  <svg style="left:1240px;top:-180px;width:2900px" viewBox="0 0 100 100"><path d="M50 9C60-2 82-3 92 8s9 32-1 42c10 10 12 31 1 42s-32 10-42-1c-10 11-31 12-42 1s-9-32 1-42C-1 40-3 19 8 8s32-10 42 1Z"/></svg>
+  <h1>一句話<br>就<em>記好一筆</em></h1>
+  <p>自動分好類，你確認後才儲存</p>
+  <div class="bubble">今天買珍奶 75</div>
+  <div class="phone"><img src="zh-Hant/iphone-6.9/03-review-entry.png" alt=""></div>
+  <img src="art/write.webp" style="left:860px;top:1700px;width:800px" alt="">
+  <div class="guide"></div>
+</div>
+<script>
+  const query = new URLSearchParams(location.search);
+  const asset = query.get('asset') === 'search' ? 'search' : 'header';
+  document.body.className = asset + (query.get('guide') ? ' guides' : '');
+  document.querySelectorAll(`.stage:not(.${asset})`).forEach((stage) => stage.remove());
+  // render.sh 看到 data-ready 才會輸出，避免缺字型或缺圖。
+  addEventListener('load', async () => {
+    const text = document.body.innerText;
+    const faces = text.trim() ? await Promise.all([500, 900].map((weight) => document.fonts.load(`${weight} 60px "Chiron GoRound TC"`, text))) : [];
+    if (faces.every((list) => list.length) && [...document.images].every((img) => img.naturalWidth)) document.documentElement.dataset.ready = 'true';
+  });
+</script>

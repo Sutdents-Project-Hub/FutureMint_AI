@@ -16,9 +16,18 @@
 | 6.9 吋 | [iphone-6.9](zh-Hant/iphone-6.9/) | [upload](zh-Hant/iphone-6.9/upload/) | 1320 × 2868 |
 | 6.3 吋 | [iphone-6.3](zh-Hant/iphone-6.3/) | [upload](zh-Hant/iphone-6.3/upload/) | 1206 × 2622 |
 
+## 頁首與搜尋結果
+
+| 用途 | 上傳檔 | 像素 | 安全範圍 |
+|---|---|---|---|
+| 產品頁頁首 | [header.png](zh-Hant/creative/header.png) | 3840 × 1646 | 1646 × 661，起點 (1097, 493) |
+| 搜尋結果 | [search.png](zh-Hant/creative/search.png) | 3840 × 2560 | 2168 × 1030，起點 (836, 765) |
+
+版面在 [creative.html](creative.html)，網址加上 `&guide=1` 會標出安全範圍。角色與文字要放在範圍內，外圍只放背景與陪襯，因為不同裝置會裁切。規格見 [Apple 說明](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications/)。
+
 ## 修改與輸出
 
-標題、顏色與角色位置在 [compose.html](compose.html)。在 macOS 執行 `./render.sh`，會用 Google Chrome 重新輸出兩種尺寸的 JPEG。需要網路載入 Google Fonts 的 [Chiron GoRound TC](https://fonts.google.com/specimen/Chiron+GoRound+TC)（SIL Open Font License）。
+標題、顏色與角色位置在 [compose.html](compose.html)。在 macOS 執行 `./render.sh`，會用 Google Chrome 重新輸出兩種尺寸的 JPEG，以及頁首與搜尋結果的 PNG。需要網路載入 Google Fonts 的 [Chiron GoRound TC](https://fonts.google.com/specimen/Chiron+GoRound+TC)（SIL Open Font License）。
 
 App 畫面改變時，用合成資料在兩種模擬器重拍，以相同檔名覆蓋原始截圖後再輸出。上傳前對照 [Apple 截圖規格](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)，逐張確認：
 

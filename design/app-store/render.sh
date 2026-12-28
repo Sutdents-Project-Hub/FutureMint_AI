@@ -1,5 +1,5 @@
 #!/bin/sh
-# 把真實 App 截圖、角色與標題合成商店宣傳圖。需要 macOS、Google Chrome 與網路（載入 Google Fonts）。
+# 把真實 App 截圖、角色與標題合成商店宣傳圖、頁首圖與搜尋結果圖。需要 macOS、Google Chrome 與網路（載入 Google Fonts）。
 set -eu
 cd "$(dirname "$0")"
 chrome=${CHROME_BIN:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
@@ -32,9 +32,28 @@ render() { # 尺寸 寬 高
   done
 }
 
+creative() { # 名稱 寬 高
+  url="file://$PWD/creative.html?asset=$1"
+  if ! run --window-size="$2,$3" --dump-dom "$url" | grep -q 'data-ready="true"'; then
+    echo "${1}：字型或圖片沒有載入，未輸出任何檔案。" >&2
+    tail -5 "$tmp/chrome.log" >&2
+    exit 1
+  fi
+  run --window-size="$2,$3" --screenshot="$tmp/$1.png" "$url" >/dev/null
+  size=$(sips -g pixelWidth -g pixelHeight -g hasAlpha "$tmp/$1.png" | awk '/pixel|Alpha/{printf "%s ", $2}')
+  if [ "$size" != "$2 $3 no " ]; then
+    echo "${1}：尺寸與透明通道是 ${size}，應為 $2 $3 no。" >&2
+    exit 1
+  fi
+}
+
 render 6.9 1320 2868
 render 6.3 1206 2622
+creative header 3840 1646
+creative search 3840 2560
 for size in 6.9 6.3; do
   mkdir -p "zh-Hant/iphone-$size/upload"
   cp "$tmp/$size"/*.jpg "zh-Hant/iphone-$size/upload/"
 done
+mkdir -p zh-Hant/creative
+cp "$tmp/header.png" "$tmp/search.png" zh-Hant/creative/

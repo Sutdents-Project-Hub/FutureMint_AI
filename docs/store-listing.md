@@ -14,7 +14,7 @@
 | 關鍵字 | 零用錢,存錢,收支,儲蓄,複利,理財,學生,大學生,帳本,花費,目標,金錢教育,虛擬投資,訂閱管理,省錢 |
 | 支援網址 | API 網站根網址加 `/support` |
 | 隱私權政策 | API 網站根網址加 `/privacy` |
-| 刪除帳號說明 | API 網站根網址加 `/support#delete-account` |
+| 刪除帳號說明、隱私權選擇 | API 網站根網址加 `/support#delete-account` |
 
 網址使用正式 HTTPS 網站根目錄，不加 `/api/`。部署後須確認未登入也能開啟。名稱與副標題已有的字詞不重複放進關鍵字。
 
@@ -28,7 +28,8 @@
 | 發布方式 | 核准後手動發布 |
 | 內容版權 | 含第三方內容且有使用權利，見[權利與素材](#權利與素材) |
 | 版權標示 | 2026 FutureMint AI 團隊 |
-| 商店圖 | 6.9 吋與 6.3 吋各 6 張 |
+| 商店圖 | 6.9 吋與 6.3 吋各 6 張，另有頁首圖與搜尋結果圖 |
+| 輔助使用標示 | 深色介面、放大文字。只標示實測過的項目，目前是草稿，Apple 要求上架後才能發佈 |
 
 ## 宣傳文字
 
@@ -64,13 +65,20 @@ FutureSeed 以合成路徑呈現儲蓄及複利情境。投資練習場使用延
 
 ## 審查備註
 
-FutureMint AI is a Traditional Chinese budgeting and financial education app for Taiwan. It does not connect to banks, process payments or execute securities trades. Investment practice uses virtual funds and delayed market data. FutureSeed uses synthetic scenarios.
+FutureMint AI is a Traditional Chinese budgeting and money education app for students in Taiwan. It is an educational tool, not a financial service. It holds no funds, connects to no bank or broker, processes no payments, executes no trades and gives no investment advice. Investment practice uses virtual cash and delayed public market data. FutureSeed uses synthetic scenarios. The app is free, with no in-app purchases, ads or tracking.
 
-Select “先以訪客試用” on the sign-in screen to explore sample data without registration. Use the dedicated credentials in the review form to test account features. Account services are for ages 15 and up. For ages 15–17, a parent or legal guardian reads and confirms a declaration on the user's device. This step does not verify identity or require a guardian email address.
+HOW TO REVIEW
+1. Without an account: tap “先以訪客試用” (try as guest) on the sign-in screen. Sample data runs on the device.
+2. With an account: use the credentials in this form. The account is declared 18 or older.
+3. AI entry: open Settings (設定) > AI 助理, read the data disclosure and tap 啟用 AI. Then open 記一筆, type 午餐吃便當 100 元 and tap 幫我整理. The app shows a draft and saves only after you confirm.
+4. Subscriptions: tap 訂閱 on the home screen. Renewal reminders are optional local notifications. The app uses no remote push service.
+5. Account deletion: Settings > 刪除帳號與資料, enter the password and type 刪除帳號.
 
-AI requires separate consent to the displayed provider and data handling terms. OpenAI is the default and is included free of charge for 30 days after sign-up. The app does not sell AI access. Users who declare they are at least 18 may use their own key from an enabled provider. No personal API key is required for review. Keys do not unlock paid content. Eligible users can decline AI and still enter records manually and read lessons. Family summary sharing is optional.
+AI AND PRIVACY
+AI is off until the user reads and accepts a disclosure naming the provider, model and data sent. OpenAI is the default and is free for 30 days after sign-up. Users can withdraw consent at any time. Those who decline AI can still enter records manually and read lessons. Users who declare they are at least 18 may use their own key from an enabled provider. Keys do not unlock paid content, the app does not sell AI access, and no key is needed for review.
 
-To delete the account, open Settings (設定), select 刪除帳號與資料, enter the current password and type 刪除帳號 to confirm. Renewal reminders are scheduled locally on the phone with permission. The app uses no remote push service.
+AGE
+Accounts are for ages 15 and up. For ages 15–17, a parent or legal guardian reads and confirms a declaration on the user's device. This step does not verify identity or require a guardian email address. Family summary sharing is optional and separate from both AI and guardian consent.
 
 ## 隱私權與資料安全問卷
 
@@ -109,7 +117,8 @@ App Store 問卷的內容項目全部填「無」或「否」：沒有賭博、�
 - [x] App Store 的名稱、說明、關鍵字、商店圖、分類、價格、供應地區、年齡分級與審查備註已填寫。商店圖規格見[商店圖說明](../design/app-store/README.md)，Android 另拍。
 - [x] 發佈 App Store 隱私權問卷。
 - [x] 在「商務」完成歐盟數位服務法宣告，選擇「不是貿易商，或不打算在歐盟發佈」。日後若要在歐盟供應，須重新評估。Apple 要求不在歐盟供應的帳號也要宣告，見[說明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)。
-- [ ] 在審查資訊填入聯絡人與審查帳號。
+- [ ] 在審查資訊填入聯絡人與審查帳號，再把[審查備註](#審查備註)更新成本文件的版本。Apple 要求先有聯絡人才能修改備註。
+- [ ] 上架後發佈輔助使用標示。
 - [ ] 1.0.0（2）在真機完成 TestFlight 驗收，並確認 App 在 iPad 相容模式能正常操作。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依賴改變時重新判斷。
 - [ ] Google Play 完成開發者驗證、上傳金鑰、Play App Signing、資料安全、內容分級、目標年齡與刪除網址。依 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465) 確認個人帳號的封閉測試要求。
 - [ ] 送審前重新核對版本、供應範圍、審查備註、發布方式與選用的建置版本。

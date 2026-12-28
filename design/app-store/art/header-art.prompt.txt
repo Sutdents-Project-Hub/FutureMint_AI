@@ -1,0 +1,55 @@
+FutureMint AI | App Store header illustrations
+
+All three illustrations use the team-owned hero-group.webp in design/app-store/art/
+and original WebP references in app/assets/images/. Reference preparation used
+sips -s format png at native size with alpha. For the lineup, FFmpeg hstack
+placed the two references in each bracketed pair side by side, left to right,
+at their original sizes to fit the five-file input limit. These pairs were
+reference inputs only. Each illustration was generated as one complete image.
+
+Shared post-processing for every file
+Use the native PNG size. Process RGBA8 locally with C++ and libpng.
+Map each original alpha A to clamp(round((A - 7) * 255 / 241), 0, 255).
+Clear RGB where the new alpha is zero. Remove detached foreground specks
+by clearing four-connected nonzero-alpha components smaller than 100 pixels.
+Keep the remaining RGB values and antialiasing. No cropping or scaling.
+For inspection only, composite the decoded WebP over #6A57D2 and #F6F5FB
+and inspect the full images and selected edge details at 2x.
+
+header-lineup.png (1922 x 818)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: hero-group.webp, [mascot_yellow.webp + mascot_history_green.webp], mascot_future_purple.webp, mascot_orange.webp, [mascot_note_star.webp + icon_coins_gold.webp]
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: identity-preserve. Redesign reference 1, our original FutureMint AI group portrait, for a VERY WIDE panoramic header. Preserve precisely those five friends' faces, costumes, colors, rounded proportions and materials. Change their arrangement to a single horizontal row with five distinct faces side by side in this exact new order. The visible group itself must be about 2.35 times wider than tall. Panoramic landscape canvas, fill nearly the entire width. Stagger the heights into a lively central peak, friends close together leaning in and cheering each other on. Keep the entire silhouette of each friend in frame, no hiding bodies, feet, faces or costumes.
+From left to right:
+1. Far left at 12% width, reference 2 left, warm yellow four-lobed soft square with shallow dips at edge midpoints, broad dark open smile, no eyebrows, two short yellow arms and two feet like reference 1, waving and leaning toward the center.
+2. Lower left at 30%, reference 2 right, small mint green gumdrop with round eyes, rosy cheeks, happy mouth with pink tongue and two little flipper arms reaching up, smooth curved bottom, no feet.
+3. CENTER at 50%, reference 3, very prominent largest purple dome jumping much higher than everyone, short curved raised brows, happy open smile with violet tongue, BOTH little arms held up high in a V, two separate stubby feet kicking outward like reference 1. Leave visible space below the purple feet.
+4. Right at 72%, reference 4 orange coach waving, two arms and two feet, white-trim orange sports shirt, one white O on chest and silver whistle on dark lanyard. No clipboard.
+5. Far right at 91%, reference 5 left, small golden SEVEN-point star with two rosy cheeks, curved black smile, no limbs, tilted towards coach.
+Exactly two flying gold coins flanking the purple friend, one each side, like reference 5 right, one raised four-point diamond sparkle per coin. Satin gold metal with broad soft highlights ONLY. NO pin-point highlights, NO glints, NO shiny starbursts or lens flare. Coins have solid sharp silhouettes with no haze. Short smooth round limbs without fingers. The sole exception to the lettering ban is the coach's white O.
+Match reference 1's soft smooth rounded 3D jelly clay, rich gentle colors and satin studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading only. True transparent RGBA background including gaps. Clean continuous antialiased edges, no floor, cast shadow outside objects, glow, halo, outline, white border, frame or backdrop. Center the full silhouettes with a small clear margin on all sides. Highest available native resolution. No extra decorations, floating sparkles, lettering, numbers, currency signs, branding, watermark, phones, UI, humans, banknotes, gambling or promises of wealth. All ages. Use only the supplied original design language.
+
+header-props-left.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: hero-group.webp, icon_coins_gold.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. A new isolated still life for the FutureMint AI App Store header. Reference 1 is ONLY a material, lighting and palette guide, do not depict its characters. Reference 2 is the exact model for gold coins, each with a single raised four-point concave diamond sparkle and a rounded rim, highlights confined to the metal. Square composition, tight playful asymmetric cluster in a gentle three-quarter view from a little above, clear simple silhouettes that read at small size. No mascots, faces, eyes, arms or legs on the props.
+The left accent cluster: an OPEN bookkeeping notebook as the main foreground object, tilted a little counterclockwise with an indigo violet cover and curved thick ivory pages facing us. On the pages only a few orderly horizontal lavender rules and tiny simple colored circular dots, absolutely no writing or pseudo-letters. A single thick yellow wooden pencil diagonally across the right page with sharp graphite tip pointing down left and a pink eraser with silver ferrule up right. Above and behind the left page, a small upright purple desk calendar with two binding loops, violet header and a simple grid of empty squares, no dates or marks. In front at lower right exactly TWO single gold coins, one flat, one tilted toward it. Do not draw a stack of coins. Leave 5% transparent margin around the whole cluster. Keep pencil, calendar grid, ledger and coins distinctly legible. No other objects.
+Match reference 1's soft smooth rounded 3D jelly clay, rich gentle colors and satin studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading only. True transparent RGBA background including gaps. Clean continuous antialiased edges, no floor, cast shadow outside objects, glow, halo, outline, white border, frame or backdrop. Center the full silhouettes with a small clear margin on all sides. Highest available native resolution. No extra decorations, floating sparkles, lettering, numbers, currency signs, branding, watermark, phones, UI, humans, banknotes, gambling or promises of wealth. All ages. Use only the supplied original design language.
+
+header-props-right.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: hero-group.webp, icon_coins_gold.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. A new isolated still life for the FutureMint AI App Store header. Reference 1 is ONLY a material, lighting and palette guide, do not depict its characters. Reference 2 is the exact model for gold coins, each with a single raised four-point concave diamond sparkle and a rounded rim, highlights confined to the metal. Square composition, tight playful asymmetric cluster in a gentle three-quarter view from a little above, clear simple silhouettes that read at small size. No mascots, faces, eyes, arms or legs on the props.
+The right accent cluster: one round CLEAR glass savings jar with a chunky lavender screw lid with a narrow coin slot, upright at left, a few gold coins visible inside. Smooth glass with crisp pale lilac reflections, transparent through the middle, no labels. To its lower right in the foreground, a tender mint green seedling with two plump rounded fresh leaves sprouting directly from the center of a small low stack of three gold coins. Place one CLOSED plain indigo-violet hardcover textbook with thick ivory page edges and a small coral ribbon bookmark horizontally beneath the jar. Floating at upper right, separate from the seedling, a single tilted lit yellow lightbulb with a warm bright filament, satin gold glass and small ridged silver screw base. Keep all illumination INSIDE the bulb, no rays or aura. All four objects easy to recognize, cheerful and balanced. No other objects.
+Match reference 1's soft smooth rounded 3D jelly clay, rich gentle colors and satin studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading only. True transparent RGBA background including gaps. Clean continuous antialiased edges, no floor, cast shadow outside objects, glow, halo, outline, white border, frame or backdrop. Center the full silhouettes with a small clear margin on all sides. Highest available native resolution. No extra decorations, floating sparkles, lettering, numbers, currency signs, branding, watermark, phones, UI, humans, banknotes, gambling or promises of wealth. All ages. Use only the supplied original design language.
+
+Asset packing: the three transparent PNG outputs were encoded at native size
+with libwebp WebPEncodeRGBA (quality 90, lossless alpha). Decoded alpha was
+verified pixel by pixel against the cleaned RGBA. File names above refer to
+the PNG outputs before conversion to the corresponding .webp files.
