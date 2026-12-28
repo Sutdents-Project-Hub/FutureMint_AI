@@ -1,14 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import OpenAI from "openai";
-import { OpenAiProvider, createOpenAiProviderFromEnvironment } from "../../src/adapters/openAiProvider";
-import { LiangjieAiProvider } from "../../src/adapters/liangjieAiProvider";
-
+import { createTransport } from "../../src/adapters/aiTransports";
+import { StructuredAiProvider } from "../../src/adapters/structuredAiProvider";
+import { parseAiConfig } from "../../src/config/aiConfig";
+const openai = (fetch: typeof globalThis.fetch) => {
+  const config = parseAiConfig({});
+  return new StructuredAiProvider({ transport: createTransport("openai", "synthetic-test-only", false, fetch),
+    model: config.model, policy: config.policy });
+};
+const resultOf = (text: string, type = "output_text") => new Response(JSON.stringify({
+  id: "fake", object: "response", status: "completed",
+  output: [{ type: "message", content: [{ type, text }] }],
+}), { headers: { "content-type": "application/json" } });
 const input = { text: "早餐 65", locale: "zh-TW" as const, referenceTime: "2026-10-01T08:00:00+08:00" };
-const completion = (value: unknown) => ({ choices: [{ message: { content: JSON.stringify(value) } }] });
+const completion = (value: unknown) => ({ text: JSON.stringify(value) });
 const capture = { drafts: [{ type: "expense", amountMinor: 65, category: "food", merchant: "早餐", occurredAt: input.referenceTime,
   recurrence: null, split: null, spendingIntent: "uncertain", intentReason: null, confidence: 0.8, missingFields: [] }],
   clarificationQuestion: null, rejectedReason: null };
-const provider = (create: ReturnType<typeof vi.fn>, options = {}) => new LiangjieAiProvider({ client: { chat: { completions: { create } } }, model: "test-model", ...options });
+const provider = (create: ReturnType<typeof vi.fn>, options = {}) => new StructuredAiProvider({ transport: { generate: create }, model: "test-model", ...options });
 
 describe("shared AI operation limits", () => {
   it("repairs a null upstream response as invalid output without leaking a TypeError", async () => {
@@ -17,7 +26,7 @@ describe("shared AI operation limits", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
   it("repairs malformed JSON, counting it in the same two-call limit", async () => {
-    const create = vi.fn().mockResolvedValueOnce({ choices: [{ message: { content: '{"drafts":' } }] }).mockResolvedValueOnce(completion(capture));
+    const create = vi.fn().mockResolvedValueOnce({ text: '{"drafts":' }).mockResolvedValueOnce(completion(capture));
     await expect(provider(create).parseCapture(input)).resolves.toMatchObject({ drafts: [{ amountMinor: 65 }] });
     expect(create).toHaveBeenCalledTimes(2);
   });
@@ -85,38 +94,38 @@ describe("shared AI operation limits", () => {
 
 describe("official OpenAI adapter", () => {
   it("uses fixed official endpoint and strict schema with actual SDK fake fetch", async () => {
-    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "fake", object: "chat.completion", created: 1, model: "gpt-4.1-mini", ...completion(capture) }), { status: 200, headers: { "content-type": "application/json" } }));
-    const instance = createOpenAiProviderFromEnvironment({ OPENAI_MODEL: "gpt-4.1-mini", OPENAI_API_KEY: "synthetic-test-only" }, { fetch, logger: () => undefined });
+    const fetch = vi.fn().mockResolvedValue(resultOf(JSON.stringify(capture)));
+    const instance = openai(fetch);
     const result = await instance.parseCapture(input);
     const [url, init] = fetch.mock.calls[0];
-    expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
+    expect(String(url)).toBe("https://api.openai.com/v1/responses");
     const body = JSON.parse(init.body);
-    expect(body).toMatchObject({ model: "gpt-4.1-mini", max_completion_tokens: 2048, response_format: { type: "json_schema", json_schema: { name: "capture", strict: true } } });
-    expect(body.response_format.json_schema.schema.additionalProperties).toBe(false);
-    expect(result).toMatchObject({ provider: "openai", model: "gpt-4.1-mini", policyVersion: expect.stringMatching(/^third-party-ai-v2-/), drafts: [{ source: "openai-ai", provider: "openai" }] });
+    expect(body).toMatchObject({ model: "gpt-6-luna", store: false, max_output_tokens: 2048, text: { format: { type: "json_schema", name: "capture", strict: true } } });
+    expect(body.text.format.schema.additionalProperties).toBe(false);
+    expect(result).toMatchObject({ provider: "openai", model: "gpt-6-luna", policyVersion: expect.stringMatching(/^third-party-ai-v3-/), drafts: [{ source: "openai-ai", provider: "openai" }] });
   });
   it("disables SDK retries, including HTTP 500", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{"error":{"message":"private provider body"}}', { status: 500, headers: { "content-type": "application/json" } }));
-    const instance = createOpenAiProviderFromEnvironment({ OPENAI_MODEL: "gpt-4o-mini", OPENAI_API_KEY: "synthetic-test-only" }, { fetch, logger: () => undefined });
+    const instance = openai(fetch);
     await expect(instance.parseCapture(input)).rejects.toMatchObject({ code: "ai_unavailable" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
   it("overrides catalog source for every educational operation", async () => {
-    const create = vi.fn().mockResolvedValueOnce(completion({ topic: "risk" })).mockResolvedValueOnce(completion({ topic: "compound" }))
-      .mockResolvedValueOnce(completion({ topics: ["risk", "compound", "subscription", "need-want"] }));
-    const instance = new OpenAiProvider({ client: { chat: { completions: { create } } }, model: "gpt-4o-mini" });
+    const create = vi.fn().mockResolvedValueOnce(resultOf('{"topic":"risk"}')).mockResolvedValueOnce(resultOf('{"topic":"compound"}'))
+      .mockResolvedValueOnce(resultOf('{"topics":["risk","compound","subscription","need-want"]}'));
+    const instance = openai(create);
     const profile = { userId: "fake", monthlyBudgetMinor: 6000, goalName: "目標", goalTargetMinor: 1200, goalSavedMinor: 0, goalDate: "2026-12-31", preferredTone: "supportive" as const };
     expect(await instance.coach({ topic: "risk", question: "如何分散風險？" })).toMatchObject({ source: "openai-ai", provider: "openai", answer: expect.not.stringContaining("\n") });
-    expect(await instance.generateLesson({ userId: "fake", profile, events: [] })).toMatchObject({ source: "openai-ai", model: "gpt-4o-mini" });
+    expect(await instance.generateLesson({ userId: "fake", profile, events: [] })).toMatchObject({ source: "openai-ai", model: "gpt-6-luna" });
     expect(await instance.generateLearningPlan({ userId: "fake", profile, events: [], insights: { subscriptionMinor: 0, uncertainMinor: 0 } as never })).toMatchObject({ source: "openai-ai" });
-    for (const call of create.mock.calls) expect(call[0]).toHaveProperty("response_format.json_schema.strict", true);
+    for (const call of create.mock.calls) expect(JSON.parse(call[1].body)).toHaveProperty("text.format.strict", true);
   });
   it("rejects unsupported model instead of assuming its schema capability", () => {
-    expect(() => new OpenAiProvider({ client: { chat: { completions: { create: vi.fn() } } }, model: "unsupported-model" })).toThrow("OPENAI_MODEL");
+    expect(() => parseAiConfig({ OPENAI_MODEL: "unsupported-model" })).toThrow("OPENAI_MODEL");
   });
   it("keeps SDK refusal out of user-facing content and does not repair it", async () => {
-    const create = vi.fn().mockResolvedValue({ choices: [{ message: { content: null, refusal: "private refusal content" } }] });
-    const instance = new OpenAiProvider({ client: { chat: { completions: { create } } }, model: "gpt-4o-mini" });
+    const create = vi.fn().mockResolvedValue(resultOf("private refusal content", "refusal"));
+    const instance = openai(create);
     await expect(instance.parseCapture(input)).rejects.toMatchObject({ code: "ai_scope_rejected" });
     expect(create).toHaveBeenCalledTimes(1);
   });

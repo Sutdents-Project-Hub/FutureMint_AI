@@ -77,6 +77,9 @@ export interface Recurrence {
   nextBillingAt?: string;
 }
 
+export const recordSources = ["manual", "liangjie-ai", "openai-ai", "anthropic-ai", "gemini-ai", "xai-ai", "deterministic-demo"] as const;
+export type RecordSource = typeof recordSources[number];
+
 export interface MoneyEvent {
   id: string;
   userId: string;
@@ -92,7 +95,7 @@ export interface MoneyEvent {
   spendingIntent?: SpendingIntent;
   intentReason?: string;
   idempotencyKey?: string;
-  source?: "manual" | "liangjie-ai" | "openai-ai" | "deterministic-demo";
+  source?: RecordSource;
   createdAt: string;
   updatedAt: string;
 }
@@ -284,7 +287,7 @@ export interface CaptureDraft {
   confidence: number;
   missingFields: string[];
   needsConfirmation: true;
-  source: "liangjie-ai" | "openai-ai" | "deterministic-demo" | "manual";
+  source: RecordSource;
   provider?: string;
   model?: string;
   policyVersion?: string;
@@ -310,7 +313,7 @@ export interface Lesson {
   action: string;
   disclaimer: string;
   sourceEventIds: string[];
-  source: "liangjie-ai" | "openai-ai" | "deterministic-demo" | "manual";
+  source: RecordSource;
   provider?: string;
   model?: string;
   policyVersion?: string;
@@ -361,7 +364,7 @@ export interface LearningPlan {
   title: string;
   summary: string;
   modules: LearningPlanModule[];
-  source: "liangjie-ai" | "openai-ai" | "deterministic-demo" | "manual";
+  source: RecordSource;
   provider?: string;
   model?: string;
   policyVersion?: string;
@@ -423,7 +426,7 @@ export interface CoachReply {
   answer: string;
   takeaway: string;
   suggestions: string[];
-  source: "liangjie-ai" | "openai-ai" | "deterministic-demo" | "manual";
+  source: RecordSource;
   provider?: string;
   model?: string;
   policyVersion?: string;

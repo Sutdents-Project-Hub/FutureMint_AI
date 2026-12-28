@@ -175,6 +175,28 @@ describe("FutureMintService capture lifecycle", () => {
     expect(event.split).toEqual({ participants: 4, userShareMinor: 100 });
   });
 
+  it("refuses a split that leaves less than NT$1 each on create, edit and first payment", async () => {
+    const { service } = createService();
+    const input = (amountMinor: number, participants: number) => ({
+      type: "expense" as const,
+      amountMinor,
+      currency: "TWD" as const,
+      category: "food" as const,
+      occurredAt: "2026-07-13T12:00:00+08:00",
+      split: { participants, userShareMinor: 1 },
+      confirmed: true as const,
+      idempotencyKey: `split-minimum-${amountMinor}-${participants}`,
+    });
+    await expect(service.saveMoneyEvent("demo-user", input(1, 3))).rejects.toThrow("分帳後每人至少要 1 元");
+    const kept = await service.saveMoneyEvent("demo-user", input(2, 3));
+    expect(kept.split).toEqual({ participants: 3, userShareMinor: 1 });
+    await expect(service.updateMoneyEvent("demo-user", kept.id, input(1, 20))).rejects.toThrow("分帳後每人至少要 1 元");
+    await expect(service.createSubscription("demo-user", {
+      name: "合成訂閱", amountMinor: 1, billingCycle: "monthly", anchorDate: "2026-07-13", idempotencyKey: "split-minimum-subscription",
+      initialPayment: { ...input(1, 3), type: "subscription", category: "subscription", recurrence: { billingCycle: "monthly" } },
+    })).rejects.toThrow("分帳後每人至少要 1 元");
+  });
+
   it("rejects a sentence that explicitly says the purchase did not happen", async () => {
     const { service } = createService();
     const result = await service.parseCapture("demo-user", {

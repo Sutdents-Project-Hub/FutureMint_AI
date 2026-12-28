@@ -84,7 +84,9 @@ const passwordsMatch = async (
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 };
 
+interface ConsentPolicy { policyVersion: string; reviewed: boolean }
 export interface AuthServiceOptions {
+  resolveAiPolicy?: (userId: string) => Promise<ConsentPolicy>;
   mailer?: AccountMailer; requireEmailVerification?: boolean; requireEligibility?: boolean;
   eligibilityStore?: EligibilityStore; servicePolicyVersion?: string; aiPolicyVersion?: string;
   registrationEnabled?: boolean; aiPolicyReviewed?: boolean;
@@ -256,17 +258,28 @@ export class AuthService {
     await this.repository.revokeSession(hashToken(token));
   }
 
+  private async policyFor(userId: string): Promise<ConsentPolicy> {
+    return this.options.resolveAiPolicy?.(userId) ??
+      { policyVersion: this.currentAiPolicy, reviewed: this.options.aiPolicyReviewed !== false };
+  }
+
   async getAiConsent(userId: string): Promise<AiConsent> {
+    return this.consentFor(userId, await this.policyFor(userId));
+  }
+
+  private async consentFor(userId: string, policy: ConsentPolicy): Promise<AiConsent> {
     const consent = await this.repository.getAiConsent(userId);
-    if (consent?.policyVersion === this.currentAiPolicy) {
-      if (this.options.aiPolicyReviewed === false) return { ...consent, granted: false };
+    if (consent?.policyVersion === policy.policyVersion) {
+      if (!policy.reviewed) return { ...consent, granted: false };
       const eligibility = await this.eligibilityStore.get(userId);
+      if (this.options.resolveAiPolicy && eligibility?.ageBand === "18-plus" &&
+          eligibility.aiConsentRevision !== eligibility.revision) return { ...consent, granted: false };
       if (eligibility?.ageBand === "15-17" && (eligibility.guardianStatus !== "approved" || eligibility.aiConsentRevision !== eligibility.revision)) return { ...consent, granted: false, withdrawnAt: eligibility.guardianWithdrawnAt };
       return consent;
     }
     return {
       granted: false,
-      policyVersion: this.currentAiPolicy,
+      policyVersion: policy.policyVersion,
       grantedAt: null,
       withdrawnAt: null,
     };
@@ -277,41 +290,43 @@ export class AuthService {
     input: { granted: boolean; policyVersion?: string },
   ): Promise<AiConsent> {
     const parsed = versionedAiConsentSchema.parse(input);
+    const policy = await this.policyFor(userId);
     const now = this.now().toISOString();
     const declarationAtGrant = parsed.granted ? await this.eligibilityStore.get(userId) : null;
     if (parsed.granted) {
-      this.requireReviewedAiPolicy();
-      if (parsed.policyVersion !== this.currentAiPolicy) throw new DomainError("ai_policy_changed", "AI 資料處理說明已更新，請重新閱讀並同意。", 409);
+      this.requireReviewedAiPolicy(policy);
+      if (parsed.policyVersion !== policy.policyVersion) throw new DomainError("ai_policy_changed", "AI 資料處理說明已更新，請重新閱讀並同意。", 409);
       await this.requireServiceEligibility(userId);
     }
-    const current = await this.getAiConsent(userId);
+    const current = await this.consentFor(userId, policy);
     const consent: AiConsent = parsed.granted
       ? {
           granted: true,
-          policyVersion: this.currentAiPolicy,
+          policyVersion: policy.policyVersion,
           grantedAt: now,
           withdrawnAt: null,
         }
       : {
           granted: false,
-          policyVersion: this.currentAiPolicy,
+          policyVersion: policy.policyVersion,
           grantedAt: current.grantedAt,
           withdrawnAt: now,
         };
     await this.repository.saveAiConsent(userId, consent);
-    if (parsed.granted && declarationAtGrant?.ageBand === "15-17") {
+    if (parsed.granted && declarationAtGrant && (this.options.resolveAiPolicy || declarationAtGrant.ageBand === "15-17")) {
       await this.eligibilityStore.withUserTransaction(userId, async (store) => {
         const latest = await store.get(userId);
-        if (latest?.revision === declarationAtGrant.revision && latest.guardianStatus === "approved") await store.save({ ...latest, aiConsentRevision: latest.revision });
+        if (latest?.revision === declarationAtGrant.revision && (latest.ageBand === "18-plus" || latest.guardianStatus === "approved")) await store.save({ ...latest, aiConsentRevision: latest.revision });
       });
     }
     return this.getAiConsent(userId);
   }
 
-  async requireAiConsent(userId: string): Promise<void> {
-    this.requireReviewedAiPolicy();
+  async requireAiConsent(userId: string, expectedVersion?: string): Promise<void> {
+    const policy = await this.policyFor(userId);
+    this.requireReviewedAiPolicy(policy);
     await this.requireServiceEligibility(userId);
-    if (!(await this.getAiConsent(userId)).granted) {
+    if ((expectedVersion && policy.policyVersion !== expectedVersion) || !(await this.consentFor(userId, policy)).granted) {
       throw new DomainError(
         "ai_consent_required",
         "使用第三方 AI 前，請先同意資料處理說明。",
@@ -325,8 +340,8 @@ export class AuthService {
     return this.options.mailer;
   }
 
-  private requireReviewedAiPolicy(): void {
-    if (this.options.aiPolicyReviewed === false) throw new DomainError("ai_policy_unavailable", "第三方 AI 資料處理說明尚未完成，請先使用手動功能及固定教材。", 503);
+  private requireReviewedAiPolicy(policy: ConsentPolicy): void {
+    if (!policy.reviewed) throw new DomainError("ai_policy_unavailable", "第三方 AI 資料處理說明尚未完成，請先使用手動功能及固定教材。", 503);
   }
 
   private validateAgeDeclaration(input: AgeDeclarationInput): void {
@@ -350,11 +365,15 @@ export class AuthService {
     return this.eligibilityFrom(await this.eligibilityStore.get(userId));
   }
 
+  private accountContact(store: EligibilityStore, id: string) {
+    return store.accountContact ? store.accountContact(id) : this.repository.findAccountById(id);
+  }
+
   async declareAge(userId: string, input: AgeDeclarationInput): Promise<ServiceEligibility> {
     const parsed = ageDeclarationSchema.parse(input);
     this.validateAgeDeclaration(parsed);
     return this.eligibilityStore.withUserTransaction(userId, async (store) => {
-      if (!(await this.repository.findAccountById(userId))) throw unauthorized();
+      if (!(await this.accountContact(store, userId))) throw unauthorized();
       const previous = await store.get(userId);
       // Self-report never upgrades an already declared minor to an adult.
       if (previous && previous.ageBand !== parsed.ageBand) throw new DomainError("age_declaration_locked", "年齡區間更正需由客服查核，不能自行變更以略過監護人同意。", 409);
@@ -379,7 +398,7 @@ export class AuthService {
     this.requireMailer();
     const email = normalizeEmail(guardianRequestSchema.parse(input).email);
     await this.eligibilityStore.withUserTransaction(userId, async (store) => {
-      const account = await this.repository.findAccountById(userId);
+      const account = await this.accountContact(store, userId);
       if (!account) throw unauthorized();
       const record = await store.get(userId);
       if (!record || record.policyVersion !== this.currentServicePolicy || record.ageBand !== "15-17") throw new DomainError("guardian_not_applicable", "請先確認適用的年齡與服務版本。", 409);
@@ -397,7 +416,7 @@ export class AuthService {
     const parsed = inAppGuardianConsentSchema.parse(input);
     if (parsed.policyVersion !== this.currentServicePolicy) throw new DomainError("service_policy_changed", "服務說明已更新，請重新閱讀並確認。", 409);
     return this.eligibilityStore.withUserTransaction(userId, async (store) => {
-      if (!(await this.repository.findAccountById(userId))) throw unauthorized();
+      if (!(await this.accountContact(store, userId))) throw unauthorized();
       const record = await store.get(userId);
       if (!record || record.policyVersion !== this.currentServicePolicy || record.ageBand !== "15-17") throw new DomainError("guardian_not_applicable", "請先確認適用的年齡與服務版本。", 409);
       // Repeated confirmation never rotates the revision or silently revokes AI.
@@ -452,7 +471,7 @@ export class AuthService {
 
   async withdrawGuardianByAccount(userId: string): Promise<ServiceEligibility> {
     return this.eligibilityStore.withUserTransaction(userId, async (store) => {
-      if (!(await this.repository.findAccountById(userId))) throw unauthorized();
+      if (!(await this.accountContact(store, userId))) throw unauthorized();
       const record = await store.get(userId);
       if (!record || record.ageBand !== "15-17") throw new DomainError("guardian_not_applicable", "此帳號沒有適用的監護人同意。", 409);
       return this.eligibilityFrom(await this.withdrawRecord(store, record));
@@ -484,7 +503,7 @@ export class AuthService {
 
   private async sendGuardianAction(store: EligibilityStore, record: EligibilityRecord, purpose: GuardianActionToken["purpose"]): Promise<void> {
     if (!this.options.mailer || !record.guardianEmail) throw new DomainError("mail_unavailable", "郵件服務暫時無法使用，請稍後再試。", 503, true);
-    const account = await this.repository.findAccountById(record.userId);
+    const account = await this.accountContact(store, record.userId);
     if (!account) throw unauthorized();
     const requesterEmail = normalizeEmail(authCredentialsSchema.shape.email.parse(account.email));
     const token = randomBytes(32).toString("base64url");

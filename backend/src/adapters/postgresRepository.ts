@@ -1,3 +1,4 @@
+import { databaseOptions } from "../config/databaseConfig";
 import { createHash, randomUUID } from "node:crypto";
 
 import { Pool, types } from "pg";
@@ -1260,22 +1261,7 @@ export class PostgresRepository
   }
 }
 
-export const createPostgresPoolFromEnvironment = (): Pool => {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("DATABASE_URL is required when DATA_PROVIDER=postgres");
-  }
-  const ssl = process.env.DATABASE_SSL === "true"
-    ? { rejectUnauthorized: true }
-    : false;
-  return new Pool({
-    connectionString,
-    ssl,
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-};
+export const createPostgresPoolFromEnvironment = (): Pool => new Pool(databaseOptions());
 
 export const createPostgresRepositoryFromEnvironment = (): PostgresRepository => {
   const pool = createPostgresPoolFromEnvironment();

@@ -217,7 +217,7 @@ describe("authenticated HTTP routes", () => {
     });
   });
 
-  it("blocks Liangjie-like capture before upstream use until consent is granted", async () => {
+  it("blocks external capture before upstream use until consent is granted", async () => {
     const repository = new InMemoryRepository();
     let providerCalls = 0;
     const provider = {
@@ -228,7 +228,7 @@ describe("authenticated HTTP routes", () => {
     } as AiProvider;
     const runtime: Runtime = {
       mode: "hosted",
-      aiProvider: "liangjie",
+      aiProvider: "openai",
       dataProvider: "postgres",
       service: new FutureMintService(
         repository,
@@ -240,9 +240,9 @@ describe("authenticated HTTP routes", () => {
       healthCheck: async () => undefined,
       close: async () => undefined,
     };
-    const liangjieApp = await buildServer({ runtime, logger: false });
+    const externalApp = await buildServer({ runtime, logger: false });
     try {
-      const registered = await liangjieApp.inject({
+      const registered = await externalApp.inject({
         method: "POST",
         url: "/api/auth/register",
         payload: credentials("student@example.com"),
@@ -255,7 +255,7 @@ describe("authenticated HTTP routes", () => {
         referenceTime: "2026-08-30T12:00:00+08:00",
       };
 
-      const blocked = await liangjieApp.inject({
+      const blocked = await externalApp.inject({
         method: "POST",
         url: "/api/captures/parse",
         headers,
@@ -263,17 +263,17 @@ describe("authenticated HTTP routes", () => {
       });
       expect(blocked.statusCode).toBe(403);
       expect(blocked.json()).toMatchObject({ code: "ai_consent_required" });
-      const blockedLesson = await liangjieApp.inject({
+      const blockedLesson = await externalApp.inject({
         method: "POST",
         url: "/api/lessons/generate",
         headers,
       });
-      const blockedPlan = await liangjieApp.inject({
+      const blockedPlan = await externalApp.inject({
         method: "GET",
         url: "/api/learning-plan",
         headers,
       });
-      const blockedCoach = await liangjieApp.inject({
+      const blockedCoach = await externalApp.inject({
         method: "POST",
         url: "/api/coach/chat",
         headers,
@@ -285,13 +285,13 @@ describe("authenticated HTTP routes", () => {
       }
       expect(providerCalls).toBe(0);
 
-      const consent = await liangjieApp.inject({
+      const consent = await externalApp.inject({
         method: "PUT",
         url: "/api/privacy/ai-consent",
         headers,
         payload: { granted: true, policyVersion: aiConsentPolicyVersion },
       });
-      const allowed = await liangjieApp.inject({
+      const allowed = await externalApp.inject({
         method: "POST",
         url: "/api/captures/parse",
         headers,
@@ -301,7 +301,7 @@ describe("authenticated HTTP routes", () => {
       expect(allowed.statusCode).toBe(200);
       expect(providerCalls).toBe(1);
     } finally {
-      await liangjieApp.close();
+      await externalApp.close();
     }
   });
 

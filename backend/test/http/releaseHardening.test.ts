@@ -22,11 +22,11 @@ const makeApp = async (repository = new InMemoryRepository(), mailer?: AccountMa
 };
 describe("production configuration and public account recovery", () => {
   it("rejects placeholder, private, insecure and credential-bearing URLs", () => {
-    for (const value of ["http://liangjiewis.com/v1", "https://127.0.0.1", "https://[::1]", "https://example.com", "https://a.test", "https://a.internal", "https://api..tw", "https://live.org.", "https://name:pass@live.org", "https://live.org/path?secret=x"]) {
+    for (const value of ["http://api.openai.com/v1", "https://127.0.0.1", "https://[::1]", "https://example.com", "https://a.test", "https://a.internal", "https://api..tw", "https://live.org.", "https://name:pass@live.org", "https://live.org/path?secret=x"]) {
       expect(() => validatedHttpsUrl(value, "test")).toThrow();
     }
     expect(validatedHttpsUrl("https://fcloud.org", "test").hostname).toBe("fcloud.org");
-    expect(() => validatedHttpsUrl("https://elsewhere.org/v1", "AI", { allowedHosts: ["liangjiewis.com"] })).toThrow();
+    expect(() => validatedHttpsUrl("https://elsewhere.org/v1", "AI", { allowedHosts: ["api.openai.com"] })).toThrow();
   });
   it("fails closed before production without reviewed operational disclosures", () => {
     expect(() => readPublicConfig({ NODE_ENV: "production" })).toThrow("PUBLIC_BASE_URL");

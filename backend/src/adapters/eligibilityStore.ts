@@ -1,8 +1,12 @@
+import { MemoryCredentials, PostgresCredentials, type AiCredentialStore } from "./aiCredentialStore";
 import type { Pool, PoolClient } from "pg";
 import type { EligibilityRecord, GuardianActionToken } from "../contracts/servicePolicy";
 import type { SqlClient } from "./postgresRepository";
 
 export interface EligibilityStore {
+  readonly aiCredentials: AiCredentialStore;
+  // The transaction must not wait for a second connection from its own pool.
+  accountContact?(userId: string): Promise<{ email: string } | null>;
   withUserTransaction<T>(userId: string, operation: (store: EligibilityStore) => Promise<T>): Promise<T>;
   get(userId: string): Promise<EligibilityRecord | null>;
   save(record: EligibilityRecord): Promise<void>;
@@ -10,9 +14,11 @@ export interface EligibilityStore {
   saveToken(token: GuardianActionToken): Promise<void>;
   deleteToken(hash: string): Promise<void>;
   clearTokens(userId: string): Promise<void>;
+  deleteExpiredTokens(cutoff: string): Promise<void>;
   deleteUser(userId: string): Promise<void>;
 }
 export class InMemoryEligibilityStore implements EligibilityStore {
+  readonly aiCredentials = new MemoryCredentials();
   private records = new Map<string, EligibilityRecord>();
   private tokens = new Map<string, GuardianActionToken>();
   private locks = new Map<string, Promise<void>>();
@@ -43,10 +49,22 @@ export class InMemoryEligibilityStore implements EligibilityStore {
   }
   async deleteToken(hash: string) { this.tokens.delete(hash); }
   async clearTokens(userId: string) { for (const [hash, token] of this.tokens) if (token.userId === userId) this.tokens.delete(hash); }
-  async deleteUser(userId: string) { this.records.delete(userId); await this.clearTokens(userId); }
+  async deleteExpiredTokens(cutoff: string) { for (const [hash, token] of this.tokens) if (token.expiresAt <= cutoff) this.tokens.delete(hash); }
+  async deleteUser(userId: string) {
+    await this.withUserTransaction(userId, async () => {
+      this.records.delete(userId);
+      this.aiCredentials.delete(userId);
+      await this.clearTokens(userId);
+    });
+  }
 }
 const timestamp = (value: unknown): string | null => value ? new Date(value as string | Date).toISOString() : null;
 export class PostgresEligibilityStore implements EligibilityStore {
+  async accountContact(id: string) {
+    const { rows } = await this.client.query<{ email: string }>("SELECT email FROM accounts WHERE user_id=$1", [id]);
+    return rows[0] ?? null;
+  }
+  get aiCredentials() { return new PostgresCredentials(this.client); }
   constructor(private readonly pool: Pool, private readonly client: SqlClient = pool, private readonly transaction = false) {}
   async withUserTransaction<T>(userId: string, operation: (store: EligibilityStore) => Promise<T>): Promise<T> {
     if (this.transaction) return operation(this);
@@ -86,5 +104,6 @@ export class PostgresEligibilityStore implements EligibilityStore {
   }
   async deleteToken(hash: string) { await this.client.query("DELETE FROM guardian_action_tokens WHERE token_hash = $1", [hash]); }
   async clearTokens(userId: string) { await this.client.query("DELETE FROM guardian_action_tokens WHERE user_id = $1", [userId]); }
+  async deleteExpiredTokens(cutoff: string) { await this.client.query("DELETE FROM guardian_action_tokens WHERE expires_at <= $1", [cutoff]); }
   async deleteUser(userId: string) { await this.client.query("DELETE FROM service_eligibilities WHERE user_id = $1", [userId]); }
 }

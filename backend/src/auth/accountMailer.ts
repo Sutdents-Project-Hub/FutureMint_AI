@@ -1,6 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { authCredentialsSchema } from "../contracts/schemas";
-import { validatedHttpsUrl } from "../config/publicConfig";
+import { validatedHttpsUrl, publicOrigin } from "../config/publicConfig";
 
 export type AccountMailPurpose = "verify-email" | "reset-password";
 export type MailPurpose = AccountMailPurpose | "guardian-approve" | "guardian-withdraw";
@@ -16,11 +16,11 @@ export const validateMailerConfig = (env: NodeJS.ProcessEnv = process.env): void
     return;
   }
   for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "PUBLIC_BASE_URL"]) {
-    if (!env[key]?.trim()) throw new Error(`${key} is required for SMTP`);
+    if (!(key === "PUBLIC_BASE_URL" ? publicOrigin(env) : env[key]?.trim())) throw new Error(`${key} is required for SMTP`);
   }
   const port = Number(env.SMTP_PORT ?? 465);
   if (port !== 465 && port !== 587) throw new Error("SMTP_PORT must be 465 or 587 with TLS");
-  validatedHttpsUrl(env.PUBLIC_BASE_URL!, "PUBLIC_BASE_URL", { requiredPath: "" });
+  validatedHttpsUrl(publicOrigin(env), "PUBLIC_BASE_URL", { requiredPath: "" });
   if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(env.SMTP_FROM!)) throw new Error("SMTP_FROM must be an email address");
   validatedHttpsUrl(`https://${env.SMTP_FROM!.split("@")[1]}`, "SMTP_FROM domain");
 
@@ -30,7 +30,7 @@ export const createAccountMailer = (env: NodeJS.ProcessEnv = process.env): Accou
   validateMailerConfig(env);
   if (env.MAIL_PROVIDER !== "smtp") return undefined;
   const port = Number(env.SMTP_PORT ?? 465);
-  const base = validatedHttpsUrl(env.PUBLIC_BASE_URL!, "PUBLIC_BASE_URL", { requiredPath: "" });
+  const base = validatedHttpsUrl(publicOrigin(env), "PUBLIC_BASE_URL", { requiredPath: "" });
   const transport: Transporter = nodemailer.createTransport({
     host: env.SMTP_HOST!, port, secure: port === 465, requireTLS: true,
     auth: { user: env.SMTP_USER!, pass: env.SMTP_PASSWORD! },

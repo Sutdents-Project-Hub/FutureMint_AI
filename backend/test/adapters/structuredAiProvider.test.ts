@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { LiangjieAiProvider } from "../../src/adapters/liangjieAiProvider";
+import { StructuredAiProvider } from "../../src/adapters/structuredAiProvider";
 import { DomainError } from "../../src/contracts/errors";
 
 const validCapture = JSON.stringify({
@@ -18,15 +18,15 @@ const validCapture = JSON.stringify({
 });
 
 const completion = (content: string) => ({
-  choices: [{ message: { content } }],
+  text: content,
 });
 
-describe("LiangjieAiProvider", () => {
+describe("StructuredAiProvider", () => {
   it("validates structured capture output and marks its source", async () => {
     const create = vi.fn().mockResolvedValue(completion(validCapture));
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
     });
 
     const result = await provider.parseCapture({
@@ -40,31 +40,25 @@ describe("LiangjieAiProvider", () => {
       amountMinor: 75,
       spendingIntent: "uncertain",
       intentReason: expect.stringContaining("自行確認"),
-      source: "liangjie-ai",
+      source: "openai-ai",
       needsConfirmation: true,
     });
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: "gemini-2.5-flash",
+        model: "gpt-6-luna",
         messages: expect.any(Array),
       }),
       expect.any(Object),
     );
-    expect(create.mock.calls[0][0]).not.toHaveProperty("response_format");
+    expect(create.mock.calls[0][0]).toHaveProperty("schema.additionalProperties", false);
   });
 
   it("accepts JSON wrapped in a markdown fence before validating it", async () => {
-    const provider = new LiangjieAiProvider({
-      client: {
-        chat: {
-          completions: {
-            create: vi
+    const provider = new StructuredAiProvider({
+      transport: { generate: vi
               .fn()
-              .mockResolvedValue(completion(`\`\`\`json\n${validCapture}\n\`\`\``)),
-          },
-        },
-      },
-      model: "gemini-2.5-flash",
+              .mockResolvedValue(completion(`\`\`\`json\n${validCapture}\n\`\`\``)) },
+      model: "gpt-6-luna",
     });
 
     await expect(
@@ -98,9 +92,9 @@ describe("LiangjieAiProvider", () => {
         }),
       ),
     );
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
     });
 
     const result = await provider.parseCapture({
@@ -115,17 +109,11 @@ describe("LiangjieAiProvider", () => {
   });
 
   it("rejects malformed model output as a retryable sanitized domain error", async () => {
-    const provider = new LiangjieAiProvider({
-      client: {
-        chat: {
-          completions: {
-            create: vi
+    const provider = new StructuredAiProvider({
+      transport: { generate: vi
               .fn()
-              .mockResolvedValue(completion('{"drafts":[{"amountMinor":-1}]}')),
-          },
-        },
-      },
-      model: "gemini-2.5-flash",
+              .mockResolvedValue(completion('{"drafts":[{"amountMinor":-1}]}')) },
+      model: "gpt-6-luna",
     });
 
     await expect(
@@ -146,9 +134,9 @@ describe("LiangjieAiProvider", () => {
       .fn()
       .mockResolvedValueOnce(completion('{"drafts":[{"amountMinor":-1}]}'))
       .mockResolvedValueOnce(completion(validCapture));
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
     });
 
     await expect(
@@ -183,15 +171,9 @@ describe("LiangjieAiProvider", () => {
       clarificationQuestion: null,
       rejectedReason: null,
     });
-    const provider = new LiangjieAiProvider({
-      client: {
-        chat: {
-          completions: {
-            create: vi.fn().mockResolvedValue(completion(contradictory)),
-          },
-        },
-      },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: vi.fn().mockResolvedValue(completion(contradictory)) },
+      model: "gpt-6-luna",
     });
 
     await expect(
@@ -213,9 +195,9 @@ describe("LiangjieAiProvider", () => {
       .mockRejectedValueOnce(rateLimit)
       .mockResolvedValueOnce(completion(validCapture));
     const logged: unknown[] = [];
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
       sleep: async () => undefined,
       logger: (event) => logged.push(event),
     });
@@ -239,9 +221,9 @@ describe("LiangjieAiProvider", () => {
           );
         }),
     );
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
       perCallTimeoutMs: 5,
       totalBudgetMs: 20,
     });
@@ -263,9 +245,9 @@ describe("LiangjieAiProvider", () => {
         }),
       ),
     );
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
     });
 
     const lesson = await provider.generateLesson({
@@ -295,7 +277,7 @@ describe("LiangjieAiProvider", () => {
       ],
     });
 
-    expect(lesson.source).toBe("liangjie-ai");
+    expect(lesson.source).toBe("openai-ai");
     expect(lesson.sourceEventIds).toEqual(["event-1"]);
     expect(JSON.stringify(create.mock.calls[0])).not.toContain("userId");
     expect(JSON.stringify(create.mock.calls[0])).not.toContain("amountMinor");
@@ -318,9 +300,9 @@ describe("LiangjieAiProvider", () => {
         }),
       ),
     );
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
     });
 
     await expect(
@@ -348,9 +330,9 @@ describe("LiangjieAiProvider", () => {
         }),
       ),
     );
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna",
     });
 
     const reply = await provider.coach({
@@ -359,7 +341,7 @@ describe("LiangjieAiProvider", () => {
       scenarioId: "balanced",
     });
 
-    expect(reply.source).toBe("liangjie-ai");
+    expect(reply.source).toBe("openai-ai");
     expect(reply.disclaimer).toContain("不推薦");
   });
 
@@ -377,9 +359,9 @@ describe("LiangjieAiProvider", () => {
         }),
       ),
     );
-    const provider = new LiangjieAiProvider({
-      client: { chat: { completions: { create } } },
-      model: "gemini-2.5-flash-lite",
+    const provider = new StructuredAiProvider({
+      transport: { generate: create },
+      model: "gpt-6-luna-lite",
     });
 
     await expect(
@@ -408,9 +390,7 @@ describe("LiangjieAiProvider", () => {
     { topic: "buy-stock" },
     { answer: "集中持有就能賺更多", takeaway: "不要分散", suggestions: ["投入全部存款"] },
   ])("rejects arbitrary model advice even when a valid topic is included: %j", async (output) => {
-    const provider = new LiangjieAiProvider({ client: { chat: { completions: {
-      create: vi.fn().mockResolvedValue(completion(JSON.stringify(output))),
-    } } }, model: "test-model" });
+    const provider = new StructuredAiProvider({ transport: { generate: vi.fn().mockResolvedValue(completion(JSON.stringify(output))) }, model: "test-model" });
     await expect(provider.coach({ topic: "risk", question: "如何看風險？" }))
       .rejects.toMatchObject({ code: "ai_invalid_output" });
   });

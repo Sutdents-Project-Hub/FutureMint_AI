@@ -1,3 +1,4 @@
+import { databaseOptions } from "../src/config/databaseConfig";
 import { readFile, writeFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -53,7 +54,7 @@ const main = async (): Promise<void> => {
   }
   const restoredUrl = validateRestoreTarget(process.env.DATABASE_URL, process.env.RESTORE_DATABASE_URL);
   if (action === "apply" && process.env.RESTORE_RECONCILIATION_MAINTENANCE !== "true") throw new Error("Apply requires RESTORE_RECONCILIATION_MAINTENANCE=true and disabled application traffic");
-  const pool = new Pool({ connectionString: restoredUrl, ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : false, max: 2, connectionTimeoutMillis: 5000 });
+  const pool = new Pool({ ...databaseOptions({ ...process.env, DATABASE_URL: restoredUrl }), max: 2 });
   try { const count = await reconcileRestoredAccounts(pool, JSON.parse(await readFile(file, "utf8")), action === "apply"); console.info("restored_account_reconciliation", { applied: action === "apply", matchedCount: count }); }
   finally { await pool.end(); }
 };

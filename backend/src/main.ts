@@ -13,8 +13,8 @@ const main = async (): Promise<void> => {
 
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, "FutureMint API shutting down");
-    await app.close();
-    process.exit(0);
+    try { await app.close(); }
+    catch { app.log.error("FutureMint shutdown failed"); process.exitCode = 1; }
   };
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
   process.once("SIGINT", () => void shutdown("SIGINT"));

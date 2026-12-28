@@ -63,7 +63,7 @@ export const catalogLearningPlan = (order: EducationTopic[]): LearningPlan => ({
     nextAction: topics[id].action, status: index === 0 ? "next" : "queued",
   })),
   disclaimer: educationDisclaimer,
-  source: "liangjie-ai",
+  source: "manual",
 });
 
 export const catalogCoach = (topic: EducationTopic, style: CoachRequest["style"]): CoachReply => {
@@ -75,6 +75,6 @@ export const catalogCoach = (topic: EducationTopic, style: CoachRequest["style"]
     takeaway: item.takeaway,
     suggestions: [item.action, "也可以換個主題，或使用畫面中的試算與紀錄工具。"],
     disclaimer: educationDisclaimer,
-    source: "liangjie-ai",
+    source: "manual",
   };
 };

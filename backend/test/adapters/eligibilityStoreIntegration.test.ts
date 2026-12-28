@@ -68,6 +68,16 @@ describe.skipIf(!connectionString)("isolated PostgreSQL guardian eligibility", (
     expect(await service.getEligibility(account.account.id)).toMatchObject({ status: "guardian-withdrawn", canWrite: false });
     await expect(second.confirmGuardian(approveInput(account.approval))).rejects.toMatchObject({ code: "invalid_action_token" });
   });
+  it("clears expired guardian links and keeps the ones still valid", async () => {
+    const account = await minor();
+    const count = async () => (await pool.query("SELECT count(*)::int AS count FROM guardian_action_tokens WHERE user_id=$1", [account.account.id])).rows[0].count;
+    const before = await count();
+    expect(before).toBeGreaterThan(0);
+    await store.deleteExpiredTokens(new Date().toISOString());
+    expect(await count()).toBe(before);
+    await store.deleteExpiredTokens(new Date(Date.now() + 31 * 60_000).toISOString());
+    expect(await count()).toBe(0);
+  });
   it("fails closed when an AI grant races guardian withdrawal across pools", async () => {
     const account = await minor(); await service.confirmGuardian(approveInput(account.approval));
     let entered!: () => void, release!: () => void;

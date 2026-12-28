@@ -7,7 +7,7 @@ import type {
   UserProfile,
 } from "../contracts/models";
 
-import { monthlySubscriptionCommitment, withNextBillingDate } from "./subscriptionSchedule";
+import { monthlySubscriptionCommitment, taipeiDate, withNextBillingDate } from "./subscriptionSchedule";
 
 const taipeiYearMonth = (value: Date): string => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -90,8 +90,8 @@ export const calculateFinancialInsights = (
   const subscriptionMinor=currentEvents.filter((item)=>item.type==="subscription").reduce((sum,item)=>sum+effectiveAmount(item),0);
   const monthlyCommitmentMinor=monthlySubscriptionCommitment(subscriptions);
   const notices: InsightNotice[]=[];
-  const upcoming=subscriptions.map((item)=>({item,days:Math.ceil((new Date(`${item.nextBillingDate}T23:59:59+08:00`).getTime()-now.getTime())/86_400_000)})).filter(({days})=>days>=0 && days<=30).sort((a,b)=>a.days-b.days)[0];
-  if(upcoming) notices.push({id:`subscription-renewal-${upcoming.item.id}`,kind:"subscription",level:"attention",title:"續訂前先問一次：最近真的有在用嗎？",message:`${upcoming.item.name}預計在 ${upcoming.days} 天內續訂；這是檢查提醒，不代表它一定浪費。`,actionPath:"/subscriptions",amountMinor:upcoming.item.amountMinor});
+  const upcoming=subscriptions.map((item)=>({item,days:(Date.parse(item.nextBillingDate)-Date.parse(taipeiDate(now)))/86_400_000})).filter(({days})=>days>=0 && days<=30).sort((a,b)=>a.days-b.days)[0];
+  if(upcoming) notices.push({id:`subscription-renewal-${upcoming.item.id}`,kind:"subscription",level:"attention",title:"續訂前先問一次：最近真的有在用嗎？",message:`${upcoming.item.name}${upcoming.days===0?"今天":upcoming.days===1?"明天":`再 ${upcoming.days} 天`}續訂；這是檢查提醒，不代表它一定浪費。`,actionPath:"/subscriptions",amountMinor:upcoming.item.amountMinor});
   if (monthlyCommitmentMinor > profile.monthlyBudgetMinor * 0.15) {
     notices.push({
       id: `subscription-share-${currentMonth}`,

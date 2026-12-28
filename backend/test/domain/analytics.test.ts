@@ -87,4 +87,16 @@ describe("calculateFinancialInsights", () => {
     });
     expect(insights.notices[0].message).toContain("不代表它一定浪費");
   });
+
+  it.each([
+    ["2026-07-15T00:00:00+08:00", "影音訂閱再 5 天續訂"],
+    ["2026-07-15T23:59:00+08:00", "影音訂閱再 5 天續訂"],
+    ["2026-07-19T09:00:00+08:00", "影音訂閱明天續訂"],
+    ["2026-07-20T00:30:00+08:00", "影音訂閱今天續訂"],
+  ])("counts Taipei calendar days to the renewal at %s", (now, expected) => {
+    const insights = calculateFinancialInsights(profile, [], new Date(now), [
+      {id:"active",userId:"student",name:"影音訂閱",amountMinor:390,currency:"TWD",billingCycle:"monthly",anchorDate:"2026-06-20",originalBillingDay:20,originalBillingMonth:6,nextBillingDate:"2026-07-20",active:true,createdAt:"2026-06-20T00:00:00Z",updatedAt:"2026-06-20T00:00:00Z"},
+    ]);
+    expect(insights.notices[0].message).toContain(expected);
+  });
 });

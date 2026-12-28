@@ -19,7 +19,7 @@ describe("parseRuntimeConfig", () => {
   it("selects hosted mode when either hosted adapter is configured", () => {
     expect(
       parseRuntimeConfig({
-        AI_PROVIDER: "liangjie",
+        AI_PROVIDER: "openai",
         DATA_PROVIDER: "postgres",
       }).mode,
     ).toBe("hosted");
@@ -32,12 +32,12 @@ describe("parseRuntimeConfig", () => {
         AI_PROVIDER: "demo",
         DATA_PROVIDER: "postgres",
       }),
-    ).toThrow("AI_PROVIDER=liangjie or openai and DATA_PROVIDER=postgres");
+    ).toThrow("AI_PROVIDER=openai and DATA_PROVIDER=postgres");
 
     expect(
       parseRuntimeConfig({
         NODE_ENV: "production",
-        AI_PROVIDER: "liangjie",
+        AI_PROVIDER: "openai",
         DATA_PROVIDER: "postgres",
       }),
     ).toMatchObject({ mode: "hosted" });
@@ -46,7 +46,9 @@ describe("parseRuntimeConfig", () => {
   it("permits official OpenAI with PostgreSQL in production", () => {
     expect(parseRuntimeConfig({ NODE_ENV: "production", AI_PROVIDER: "openai", DATA_PROVIDER: "postgres" })).toMatchObject({ mode: "hosted", aiProvider: "openai" });
   });
-  it("rejects missing provider choices instead of guessing", () => {
-    expect(() => parseRuntimeConfig({})).toThrow("AI_PROVIDER");
+  it("defaults only the AI provider and still requires a data provider", () => {
+    expect(() => parseRuntimeConfig({})).toThrow("DATA_PROVIDER");
+    expect(parseRuntimeConfig({ DATA_PROVIDER: "memory" }).aiProvider).toBe("openai");
+    expect(() => parseRuntimeConfig({ AI_PROVIDER: "liangjie", DATA_PROVIDER: "postgres" })).toThrow("AI_PROVIDER");
   });
 });

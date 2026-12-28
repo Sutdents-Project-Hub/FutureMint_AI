@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { PublicConfig } from "../config/publicConfig";
+import type { ProviderId } from "../config/providerPolicies";
 
 import { escapeHtml, publicLanguage, policyContent, type PublicLanguage } from "./public-page-content";
 const page = (title: string, content: string, language: PublicLanguage, path: string, dark: boolean, script = false): string => {
@@ -14,7 +15,7 @@ const page = (title: string, content: string, language: PublicLanguage, path: st
 const publicCsp = "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 export interface PublicServicePolicy { servicePolicyVersion: string; mailEnabled?: boolean; registrationEnabled?: boolean; emailVerificationRequired?: boolean; ai: { displayName: string; dataRecipients: string[]; dataTerms: string; }; }
-export const registerPublicPages = (app: FastifyInstance, config?: PublicConfig, policy?: PublicServicePolicy): void => {
+export const registerPublicPages = (app: FastifyInstance, config?: PublicConfig, policy?: PublicServicePolicy, ownProviders: ProviderId[] = []): void => {
   const html = (path: string, title: string | ((language: PublicLanguage) => string), content: string | ((language: PublicLanguage) => string), status = 200, script = false) => {
     app.get(path, async (request, reply) => {
       const query = new URL(request.url, "http://public.local").searchParams;
@@ -35,7 +36,7 @@ export const registerPublicPages = (app: FastifyInstance, config?: PublicConfig,
   app.get("/public.css", async (_request, reply) => reply.type("text/css; charset=utf-8").send(publicStyles));
   for (const kind of ["privacy", "support"] as const) {
     html(`/${kind}`, (language) => language === "en" ? (kind === "privacy" ? "Privacy policy" : "Support") : (kind === "privacy" ? "隱私權政策" : "聯絡支援"),
-      (language) => config?.reviewed ? policyContent(kind, language, config, policy)
+      (language) => config?.reviewed ? policyContent(kind, language, config, policy, ownProviders)
         : `<p class="lead">${language === "en" ? "This service is being prepared." : "服務準備中。"}</p><p>${language === "en" ? "Public operator, contact and privacy information have not been reviewed. Formal service is not available. Do not enter real personal information in this environment." : "營運者、客服與隱私資訊尚未完成確認，正式服務尚未開放。請勿在此環境輸入真實個人資料。"}</p>`, config?.reviewed ? 200 : 503);
   }
   const policyVersion = escapeHtml(policy?.servicePolicyVersion ?? "tw-service-age-15-in-app-v2");

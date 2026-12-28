@@ -15,7 +15,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map((app) => app.close(
 const credentials = (email: string, ageBand = "18-plus") => ({ email, password: "synthetic-test-2026", ageDeclaration: { ageBand, policyVersion: servicePolicyVersion, accepted: true } });
 const make = async ({ mailEnabled = true, requireEmailVerification = false } = {}) => {
   const repository = new InMemoryRepository(); const tokens = new Map<string, string>();
-  const policy = { provider: "openai" as const, providerName: "OpenAI", model: "gpt-4.1-mini", recipients: ["OpenAI"], dataTerms: "合成測試條款", reviewed: true, policyVersion: "openai-test-policy-v1" };
+  const policy = { provider: "openai" as const, providerName: "OpenAI", model: "gpt-6-luna", recipients: ["OpenAI"], dataTerms: "合成測試條款", reviewed: true, policyVersion: "openai-test-policy-v1" };
   const app = await buildServer({ logger: false, allowedOrigins: [], runtime: { mode: "hosted", aiProvider: "openai", dataProvider: "memory", aiPolicy: policy, eligibilityRequired: true,
     aiGate: new AiRequestGate({ dailyUser: 2, dailyGlobal: 5, concurrency: 1, leaseMs: 17000 }),
     service: new FutureMintService(repository, new DemoAiProvider(), demoCatalog, new EducationalMarketDataProvider()),

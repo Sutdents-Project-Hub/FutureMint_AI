@@ -64,6 +64,10 @@ export class FutureMintService {
     private readonly marketDataProvider: MarketDataProvider,
   ) {}
 
+  withAiProvider(aiProvider: AiProvider): FutureMintService {
+    return new FutureMintService(this.repository, aiProvider, this.subscriptionCatalog, this.marketDataProvider);
+  }
+
   private recentEvents(events: MoneyEvent[]): MoneyEvent[] {
     return [...events]
       .sort(

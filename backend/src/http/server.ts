@@ -1,3 +1,7 @@
+import { findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+import type { FutureMintService } from "../application/futureMintService";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, {
   type FastifyInstance,
@@ -5,13 +9,14 @@ import Fastify, {
   type FastifyRequest,
 } from "fastify";
 import { z, ZodError } from "zod";
-import { readAllowedOrigins } from "../config/httpConfig";
+import { readAllowedOrigins, readClientIp } from "../config/httpConfig";
 export { parseAllowedOrigins } from "../config/httpConfig";
 import { servicePolicyVersion, providerAiPolicyVersion, guardianConfirmationSchema } from "../contracts/servicePolicy";
 
 import { parseTrustedProxies } from "../config/publicConfig";
 import { sharedRateLimitStore, rateLimitKey } from "./sharedRateLimit";
 import { registerPublicPages } from "./publicPages";
+import { unreachable } from "../contracts/aiErrors";
 import { DomainError } from "../contracts/errors";
 import { catalogLesson, educationTopics } from "../adapters/educationCatalog";
 import {
@@ -22,10 +27,13 @@ import {
 import { bearerToken, requireAuthenticatedUser } from "./authentication";
 import { getRuntime, type Runtime } from "./runtime";
 
+const version: string = JSON.parse(readFileSync(findPackageJSON(pathToFileURL(__filename))!, "utf8")).version;
+
 interface BuildServerOptions {
   runtime?: Runtime;
   allowedOrigins?: string[];
   logger?: boolean;
+  logStream?: { write(message: string): void };
 }
 
 const configuredOrigins = (): string[] =>
@@ -55,14 +63,24 @@ export const buildServer = async (
 ): Promise<FastifyInstance> => {
   const runtime = options.runtime ?? getRuntime();
   const allowedOrigins = options.allowedOrigins ?? configuredOrigins();
+  const clientIp = readClientIp();
   const app = Fastify({
-    logger: options.logger ?? process.env.NODE_ENV !== "test",
+    logger: (options.logger ?? process.env.NODE_ENV !== "test") ? {
+      ...(options.logStream ? { stream: options.logStream } : {}),
+      redact: { paths: ["authorization", "req.headers.authorization", "headers.authorization",
+        ...["apiKey", "password", "token"].flatMap(key => [key, "*." + key, "req.body." + key])], remove: true },
+      serializers: { req: req => ({ method: req.method, route: req.routeOptions?.url }) },
+    } : false,
+    requestIdHeader: false,
+    connectionTimeout: 30_000,
+    requestTimeout: 20_000,
     trustProxy: parseTrustedProxies(process.env.TRUSTED_PROXY_CIDRS),
     bodyLimit: 32 * 1024,
   });
 
   await app.register(rateLimit, {
     global: false,
+    keyGenerator: clientIp,
     ...(runtime.rateLimitStore ? { store: sharedRateLimitStore(runtime.rateLimitStore) } : {}),
     max: 120,
     timeWindow: "1 minute",
@@ -78,7 +96,7 @@ export const buildServer = async (
   const aggregateCounters = new Map<string, { current: number; expires: number }>();
   app.addHook("onRequest", async (request) => {
     if (request.url.split("?")[0] === "/api/health") return;
-    const key = rateLimitKey("aggregate-ip", request.ip);
+    const key = rateLimitKey("aggregate-ip", clientIp(request));
     let current: number;
     if (runtime.rateLimitStore) current = (await runtime.rateLimitStore.consumeRateLimit(key, 60000)).current;
     else {
@@ -116,6 +134,10 @@ export const buildServer = async (
   });
 
   app.addHook("onSend", async (_request, reply, payload) => {
+    if (process.env.NODE_ENV === "production") reply.header("strict-transport-security", "max-age=31536000");
+    reply.header("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+    reply.header("cross-origin-opener-policy", "same-origin");
+    reply.header("cross-origin-resource-policy", "same-origin");
     reply.header("cache-control", "no-store");
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
@@ -131,7 +153,7 @@ export const buildServer = async (
       const fieldErrors = Object.fromEntries(
         error.issues.map((issue) => [
           issue.path.join(".") || "request",
-          issue.message,
+          issue.code === "unrecognized_keys" ? "包含未允許的欄位。" : issue.message,
         ]),
       );
       return problem(request, reply, 422, {
@@ -207,7 +229,7 @@ export const buildServer = async (
       await runtime.healthCheck();
       return reply.code(200).send({
         status: "ok",
-        version: "1.0.0",
+        version,
         mode: runtime.mode,
         aiProvider: runtime.aiProvider,
         dataProvider: runtime.dataProvider,
@@ -312,26 +334,64 @@ export const buildServer = async (
     servicePolicyVersion, minimumAge: 15, country: "TW", guardianRequiredUnder18: true, guardianConsentMethod: "in-app", eligibilityRequired: runtime.eligibilityRequired ?? false,
     privacyPolicyVersion: runtime.publicConfig?.policyVersion ?? "",
     ...runtime.authService.getCapabilities(),
-    ai: { provider: runtime.aiProvider, displayName: ai?.providerName ?? (runtime.aiProvider === "openai" ? "OpenAI" : runtime.aiProvider === "liangjie" ? "量界智算" : "離線展示"),
+    ai: { provider: runtime.aiProvider, displayName: ai?.providerName ?? (runtime.aiProvider === "openai" ? "OpenAI" : "離線展示"),
       model: ai?.model ?? "", policyVersion: ai?.policyVersion ?? providerAiPolicyVersion,
       dataRecipients: ai?.recipients ?? [], dataTerms: ai?.dataTerms ?? "", reviewed: ai?.reviewed ?? false },
   };
   app.get("/api/service-policy", async (request, reply) => success(request, reply, servicePolicy));
-  registerPublicPages(app, runtime.publicConfig, servicePolicy);
+  registerPublicPages(app, runtime.publicConfig, servicePolicy, runtime.aiSettings?.offeredProviders());
   const writableUser = async (request: FastifyRequest) => {
     const account = await requireAuthenticatedUser(request, runtime);
     await runtime.authService.requireServiceEligibility(account.id);
     return account;
   };
-  const aiOperation = async <T>(request: FastifyRequest, operation: () => Promise<T>): Promise<T> => {
+  const aiOperation = async <T>(request: FastifyRequest, operation: (service: FutureMintService) => Promise<T>): Promise<T> => {
     const account = await writableUser(request);
-    if (runtime.aiProvider === "demo") return operation();
-    if (runtime.aiPolicy?.reviewed === false) throw new DomainError("ai_policy_unavailable", "第三方 AI 資料處理說明尚未完成，請先使用手動功能及固定教材。", 503);
-    await runtime.authService.requireAiConsent(account.id);
-    const release = await runtime.aiGate?.acquire(account.id);
-    try { return await operation(); }
+    const active = await runtime.aiSettings?.operation(account.id);
+    if ((active?.policy.provider ?? runtime.aiProvider) === "demo") return operation(runtime.service);
+    if ((active?.policy ?? runtime.aiPolicy)?.reviewed === false) throw new DomainError("ai_policy_unavailable", "第三方 AI 資料處理說明尚未完成，請先使用手動功能及固定教材。", 503);
+    await runtime.authService.requireAiConsent(account.id, active?.policy.policyVersion);
+    const release = await runtime.aiGate?.acquire(account.id, active?.source === "own");
+    try { return await operation(active?.provider ? runtime.service.withAiProvider(active.provider) : runtime.service); }
+    catch (error) {
+      if (active?.source === "own" && error instanceof DomainError && error.code === "ai_timeout") throw unreachable();
+      throw error;
+    }
     finally { try { await release?.(); } catch { request.log.warn({ requestId: request.id }, "AI admission lease cleanup failed; lease will expire"); } }
   };
+
+  const settings = () => {
+    if (!runtime.aiSettings) throw new DomainError("ai_own_key_unavailable", "此服務尚未設定個人金鑰。", 503);
+    return runtime.aiSettings;
+  };
+  const credentialUser = async (request: FastifyRequest) => {
+    const account = await requireAuthenticatedUser(request, runtime);
+    const count = await runtime.rateLimitStore?.consumeRateLimit(rateLimitKey("ai-credentials", account.id), 60000);
+    if (count && count.current > 10) throw new DomainError("rate_limited", "請求過於頻繁，請稍後再試。", 429, true);
+    return account.id;
+  };
+  app.get("/api/ai/settings", async (request, reply) => {
+    const account = await requireAuthenticatedUser(request, runtime);
+    return success(request, reply, await settings().get(account.id));
+  });
+  app.put("/api/ai/settings/source", async (request, reply) => {
+    const account = await requireAuthenticatedUser(request, runtime);
+    return success(request, reply, await settings().select(account.id, request.body));
+  });
+  type CredentialParams = { Params: { provider: string } };
+  app.put<CredentialParams>("/api/ai/credentials/:provider", async (request, reply) => {
+    const id = await credentialUser(request);
+    return success(request, reply, await settings().verify(id, request.params.provider, "save", request.body));
+  });
+  app.post<CredentialParams>("/api/ai/credentials/:provider/test", async (request, reply) => {
+    const id = await credentialUser(request);
+    return success(request, reply, await settings().verify(id, request.params.provider, "test"));
+  });
+  app.delete<CredentialParams>("/api/ai/credentials/:provider", async (request, reply) => {
+    const account = await requireAuthenticatedUser(request, runtime);
+    return success(request, reply, await settings().remove(account.id, request.params.provider));
+  });
+
   app.get("/api/privacy/eligibility", async (request, reply) => {
     const account = await requireAuthenticatedUser(request, runtime, true);
     return success(request, reply, await runtime.authService.getEligibility(account.id));
@@ -444,16 +504,20 @@ export const buildServer = async (
     return success(
       request,
       reply,
-      await aiOperation(request, () => runtime.service.parseCapture(account.id, request.body as never)),
+      await aiOperation(request, service => service.parseCapture(account.id, request.body as never)),
     );
   });
 
   app.get("/api/money-events", async (request, reply) => {
     const account = await requireAuthenticatedUser(request, runtime);
     const query = request.query as { type?: string; from?: string; to?: string; limit?: string; cursor?: string };
-    return success(request, reply, query.limit !== undefined || query.cursor !== undefined
-      ? await runtime.service.listMoneyEventsPage(account.id, query as never)
-      : await runtime.service.listMoneyEvents(account.id, query));
+    if (query.limit !== undefined || query.cursor !== undefined) {
+      return success(request, reply, await runtime.service.listMoneyEventsPage(account.id, query as never));
+    }
+    // Preserve the legacy array envelope, without fetching an unbounded history.
+    const page = await runtime.service.listMoneyEventsPage(account.id, { ...query, limit: 100 } as never);
+    if (page.nextCursor) reply.header("x-next-cursor", page.nextCursor);
+    return success(request, reply, page.items);
   });
   app.post("/api/money-events", async (request, reply) => {
     const account = await writableUser(request);
@@ -548,7 +612,7 @@ export const buildServer = async (
     return success(
       request,
       reply,
-      await aiOperation(request, () => runtime.service.generateLesson(account.id)),
+      await aiOperation(request, service => service.generateLesson(account.id)),
     );
   });
   app.get("/api/lessons/current", async (request, reply) => {
@@ -561,7 +625,7 @@ export const buildServer = async (
   });
   app.patch("/api/lessons/:lessonId", async (request, reply) => {
     const account = await writableUser(request);
-    const { lessonId } = request.params as { lessonId: string };
+    const { lessonId } = z.object({ lessonId: z.string().uuid() }).parse(request.params);
     const body = lessonCompletionInputSchema.parse(request.body);
     return success(
       request,
@@ -578,7 +642,7 @@ export const buildServer = async (
     return success(
       request,
       reply,
-      await aiOperation(request, () => runtime.service.getLearningPlan(account.id)),
+      await aiOperation(request, service => service.getLearningPlan(account.id)),
     );
   });
 
@@ -603,7 +667,7 @@ export const buildServer = async (
     return success(
       request,
       reply,
-      await aiOperation(request, () => runtime.service.coach(request.body as never)),
+      await aiOperation(request, service => service.coach(request.body as never)),
     );
   });
 

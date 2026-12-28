@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  recordSources,
   accountRoles,
   billingCycles,
   investmentOrderSides,
@@ -53,7 +54,7 @@ const moneyEventFieldsSchema = z.object({
     split: splitDetailsSchema.optional(),
     spendingIntent: z.enum(spendingIntents).optional(),
     intentReason: z.string().trim().min(1).max(160).optional(),
-    source: z.enum(["manual","liangjie-ai","openai-ai","deterministic-demo"]).optional(),
+    source: z.enum(recordSources).optional(),
     confirmed: z.literal(true),
     idempotencyKey: z.string().min(8).max(120),
   });
@@ -61,9 +62,10 @@ const moneyEventFieldsSchema = z.object({
 type MoneyEventValidationInput = {
   type: string;
   category: string;
+  amountMinor: number;
   recurrence?: unknown;
   subscriptionId?: string;
-  split?: unknown;
+  split?: { participants: number };
   spendingIntent?: unknown;
 };
 
@@ -107,6 +109,14 @@ const validateMoneyEvent = (
         code: "custom",
         path: ["split"],
         message: "收入事件不使用分帳。",
+      });
+    }
+    // 每人金額由伺服器重算，四捨五入後仍須至少 1 元。
+    if (event.split && Math.round(event.amountMinor / event.split.participants) < 1) {
+      context.addIssue({
+        code: "custom",
+        path: ["split"],
+        message: "分帳後每人至少要 1 元。",
       });
     }
     if (event.type === "income" && event.spendingIntent) {

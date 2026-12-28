@@ -2,7 +2,7 @@ import { z } from "zod";
 import { authCredentialsSchema } from "./schemas";
 
 export const servicePolicyVersion = "tw-service-age-15-in-app-v2";
-export const providerAiPolicyVersion = "liangjie-ai-v2";
+export const providerAiPolicyVersion = "third-party-ai-v3";
 export const ageBands = ["under-15", "15-17", "18-plus"] as const;
 export type AgeBand = (typeof ageBands)[number];
 export const ageDeclarationSchema = z.object({

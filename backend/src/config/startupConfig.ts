@@ -1,7 +1,8 @@
+import { databaseOptions } from "./databaseConfig";
 import { parseAiConfig, AiConfigurationError } from "./aiConfig";
 import { readPublicConfig, parseTrustedProxies, publicPolicyDefaults } from "./publicConfig";
 import { parseRuntimeConfig } from "./runtimeConfig";
-import { readAllowedOrigins } from "./httpConfig";
+import { readAllowedOrigins, readClientIp } from "./httpConfig";
 import { validateMailerConfig } from "../auth/accountMailer";
 import { readAiLimits } from "../application/aiRequestGate";
 
@@ -32,7 +33,7 @@ export const validateStartupConfig = (env: NodeJS.ProcessEnv = process.env): voi
   inspect("PROVIDERS", () => parseRuntimeConfig(env));
   inspect("AI_CONFIGURATION", () => parseAiConfig(env));
   if (env.NODE_ENV === "production") {
-    for (const name of ["PUBLIC_BASE_URL", "SERVICE_OPERATOR", "SUPPORT_EMAIL", "DATA_REGION"]) {
+    for (const name of ["SERVICE_OPERATOR", "SUPPORT_EMAIL", "DATA_REGION"]) {
       if (!env[name]?.trim()) add(name, "missing");
     }
     const retention = Number(env.BACKUP_RETENTION_DAYS?.trim() || publicPolicyDefaults.BACKUP_RETENTION_DAYS);
@@ -46,20 +47,12 @@ export const validateStartupConfig = (env: NodeJS.ProcessEnv = process.env): voi
   inspect("PUBLIC_POLICY_CONFIGURATION", () => readPublicConfig(env));
   inspect("MAIL_CONFIGURATION", () => validateMailerConfig(env));
   inspect("ALLOWED_ORIGINS", () => readAllowedOrigins(env));
+  inspect("CLIENT_IP_HEADER", () => readClientIp(env));
   inspect("TRUSTED_PROXY_CIDRS", () => parseTrustedProxies(env.TRUSTED_PROXY_CIDRS));
   inspect("AI_LIMITS", () => readAiLimits(env));
   const port = Number(env.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) add("PORT");
-  if (env.DATA_PROVIDER === "postgres") {
-    if (!env.DATABASE_URL) add("DATABASE_URL", "missing");
-    else {
-      try {
-        const url = new URL(env.DATABASE_URL);
-        if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname || !url.pathname.slice(1)) add("DATABASE_URL");
-      } catch { add("DATABASE_URL"); }
-    }
-    if (env.DATABASE_SSL && !["true", "false"].includes(env.DATABASE_SSL)) add("DATABASE_SSL");
-  }
+  if (env.DATA_PROVIDER === "postgres") inspect("DATABASE_URL", () => databaseOptions(env));
   if (issues.length) throw new ConfigurationError(issues);
 };
 export const summarizeStartupError = (error: unknown): Record<string, unknown> => ({

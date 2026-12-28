@@ -3,8 +3,8 @@ import { FutureMintService as Service } from "../application/futureMintService";
 import { demoCatalog } from "../adapters/demoCatalog";
 import { DemoAiProvider } from "../adapters/demoAiProvider";
 import { InMemoryRepository } from "../adapters/inMemoryRepository";
-import { createLiangjieAiProviderFromEnvironment } from "../adapters/liangjieAiProvider";
-import { createOpenAiProviderFromEnvironment } from "../adapters/openAiProvider";
+import { AiSettings } from "../application/aiSettings";
+import { DomainError } from "../contracts/errors";
 import { parseAiConfig, type AiPolicyMetadata } from "../config/aiConfig";
 import { parseRuntimeConfig } from "../config/runtimeConfig";
 import { validateStartupConfig } from "../config/startupConfig";
@@ -20,7 +20,8 @@ import { AuthService } from "../auth/authService";
 
 export interface Runtime {
   mode: "demo" | "hosted";
-  aiProvider: "demo" | "liangjie" | "openai";
+  aiProvider: "demo" | "openai";
+  aiSettings?: AiSettings;
   aiPolicy?: AiPolicyMetadata;
   aiGate?: AiRequestGate;
   eligibilityRequired?: boolean;
@@ -50,9 +51,15 @@ export const createRuntime = (): Runtime => {
       ? createPostgresRepositoryFromEnvironment()
       : undefined;
   const repository = postgresRepository ?? new InMemoryRepository();
-  const aiProvider = config.aiProvider === "liangjie" ? createLiangjieAiProviderFromEnvironment()
-    : config.aiProvider === "openai" ? createOpenAiProviderFromEnvironment() : new DemoAiProvider();
+  if (config.aiProvider === "openai" && !aiConfig.apiKey) {
+    console.warn("OPENAI_API_KEY missing. System AI disabled.");
+  }
+  // External providers are bound only to a single authorized request.
+  const unbound = async (): Promise<never> => { throw new DomainError("ai_not_configured", "系統 AI 尚未設定。", 503); };
+  const aiProvider = config.aiProvider === "demo" ? new DemoAiProvider() :
+    { parseCapture: unbound, generateLesson: unbound, generateLearningPlan: unbound, coach: unbound };
   const eligibilityStore = postgresRepository ? new PostgresEligibilityStore(postgresRepository.getPool()) : new InMemoryEligibilityStore();
+  const aiSettings = new AiSettings(aiConfig, eligibilityStore);
   const aiGate = new AiRequestGate(readAiLimits(), postgresRepository?.getPool());
   const marketDataProvider = new TwseMarketDataProvider();
   let pendingMaintenance: Promise<void> | undefined;
@@ -62,6 +69,7 @@ export const createRuntime = (): Runtime => {
       const cutoff = new Date().toISOString();
       await repository.deleteExpiredOrRevokedSessions(cutoff, 1000);
       await repository.deleteExpiredAccountActionTokens(cutoff, 1000);
+      await eligibilityStore.deleteExpiredTokens(cutoff);
       await repository.deleteExpiredRateLimits(cutoff, 1000);
       await aiGate.maintain();
     })().finally(() => { pendingMaintenance = undefined; });
@@ -72,6 +80,7 @@ export const createRuntime = (): Runtime => {
     publicConfig,
     aiPolicy: aiConfig.policy,
     aiGate,
+    aiSettings,
     eligibilityRequired: process.env.NODE_ENV === "production",
     mailEnabled: Boolean(mailer),
     registrationEnabled: true,
@@ -85,7 +94,7 @@ export const createRuntime = (): Runtime => {
       marketDataProvider,
     ),
     authService: new AuthService(repository, undefined, { mailer, requireEmailVerification: Boolean(mailer),
-      registrationEnabled: true, aiPolicyReviewed: aiConfig.policy.reviewed,
+      registrationEnabled: true, resolveAiPolicy: id => aiSettings.policy(id),
       eligibilityStore, requireEligibility: process.env.NODE_ENV === "production", aiPolicyVersion: aiConfig.policy.policyVersion }),
     healthCheck: postgresRepository
       ? () => postgresRepository.ping()

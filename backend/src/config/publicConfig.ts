@@ -32,11 +32,19 @@ export interface PublicConfig {
 
 // 公開、版本化的產品說明；部署時仍需填入真實營運者、信箱及資料地區。
 export const publicPolicyDefaults: Record<string, string> = {
-  PRIVACY_POLICY_VERSION: "2026-10-03-in-app-guardian-v2",
+  PRIVACY_POLICY_VERSION: "2026-12-28-byok-v3",
   BACKUP_RETENTION_DAYS: "0",
   MINIMUM_AGE: "15",
   MINOR_CONSENT_DISCLOSURE: "本服務限15歲以上使用；15至17歲須由監護人在孩子裝置內閱讀並明確聲明成年、法定代理人身分及同意使用。這是App內聲明，不是身分驗證；可於孩子裝置撤回或聯絡客服。服務資格、家庭摘要分享及第三方AI授權分別處理。",
   AI_DATA_TERMS_DISCLOSURE: "第三方AI功能需另外同意；解析只傳送本次輸入，教育功能使用必要摘要及問題。不同意或撤回後仍可手動記帳、管理訂閱及查看固定教材。供應商接收方及資料處理方式另列於本頁與App同意畫面。",
+};
+
+export const publicOrigin = (env: NodeJS.ProcessEnv): string => {
+  const explicit = env.PUBLIC_BASE_URL?.trim();
+  const domain = env.RAILWAY_PUBLIC_DOMAIN?.trim();
+  if (explicit || !domain) return explicit || "";
+  if (!/^[a-zA-Z0-9.-]+$/.test(domain)) throw new Error("Invalid RAILWAY_PUBLIC_DOMAIN");
+  return validatedHttpsUrl("https://" + domain, "RAILWAY_PUBLIC_DOMAIN", { requiredPath: "" }).origin;
 };
 
 export const readPublicConfig = (env: NodeJS.ProcessEnv = process.env): PublicConfig => {
@@ -48,7 +56,7 @@ export const readPublicConfig = (env: NodeJS.ProcessEnv = process.env): PublicCo
     }
     return value;
   };
-  const baseUrl = required("PUBLIC_BASE_URL");
+  const baseUrl = publicOrigin(env) || required("PUBLIC_BASE_URL");
   const supportEmail = required("SUPPORT_EMAIL");
   if (baseUrl) validatedHttpsUrl(baseUrl, "PUBLIC_BASE_URL", { requiredPath: "" });
   if (supportEmail && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(supportEmail)) {
