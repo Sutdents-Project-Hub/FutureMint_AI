@@ -117,7 +117,8 @@ App Store 問卷的內容項目全部填「無」或「否」：沒有賭博、�
 - [x] App Store 的名稱、說明、關鍵字、商店圖、分類、價格、供應地區、年齡分級與審查備註已填寫。商店圖規格見[商店圖說明](../design/app-store/README.md)，Android 另拍。
 - [x] 發佈 App Store 隱私權問卷。
 - [x] 在「商務」完成歐盟數位服務法宣告，選擇「不是貿易商，或不打算在歐盟發佈」。日後若要在歐盟供應，須重新評估。Apple 要求不在歐盟供應的帳號也要宣告，見[說明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)。
-- [ ] 在審查資訊填入聯絡人與審查帳號，再把[審查備註](#審查備註)更新成本文件的版本。Apple 要求先有聯絡人才能修改備註。
+- [x] 審查資訊已填入聯絡人，[審查備註](#審查備註)已更新成本文件的版本。Apple 要求先有聯絡人才能修改備註。
+- [ ] 註冊審查帳號，並把密碼填入審查資訊。
 - [ ] 上架後發佈輔助使用標示。
 - [ ] 1.0.0（4）在真機完成 TestFlight 驗收，並確認 App 在 iPad 相容模式能正常操作。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依賴改變時重新判斷。
 - [ ] Google Play 完成開發者驗證、上傳金鑰、Play App Signing、資料安全、內容分級、目標年齡與刪除網址。依 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465) 確認個人帳號的封閉測試要求。
