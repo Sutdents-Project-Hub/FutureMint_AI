@@ -98,6 +98,44 @@ describe("deployment controls", () => {
       }
     }
   });
+  it("tells people in both languages what is kept, who handles it and what they can ask for", async () => {
+    const { app } = await fixture(true, { AI_CREDENTIAL_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"), AI_BYOK_PROVIDERS: "openai,anthropic,gemini,xai",
+      SERVICE_OPERATOR: "<b>Synthetic</b> team", DATA_REGION: "synthetic & region" });
+    const page = async (url: string) => (await app.inject({ url })).body;
+    const zh = await page("/privacy?lang=zh-Hant"), en = await page("/privacy?lang=en");
+    for (const text of ["重點", "蒐集的資料與用途", "誰會處理資料", "保存多久", "不提供資料的影響", "你的權利",
+      "查詢或請求閱覽", "請求製給複製本", "請求補充或更正", "請求停止蒐集、處理或利用", "請求刪除", "目前不建立定期備份"]) expect(zh).toContain(text);
+    for (const text of ["At a glance", "Data we collect and why", "Who handles the data", "How long we keep data",
+      "If you choose not to provide data", "Your rights", "no scheduled backups"]) expect(en).toContain(text);
+    for (const body of [zh, en]) {
+      expect(body).toContain("mailto:test@fcloud.org");
+      expect(body).toContain("&lt;b&gt;Synthetic&lt;/b&gt; team");
+      expect(body).toContain("synthetic &amp; region");
+      expect(body).not.toMatch(/此部署|this deployment|journal|undefined|<b>Synthetic/i);
+    }
+    // 內建的供應商說明都有英文；除了切換語言的連結與示範模式的名稱，英文頁不留中文。
+    const own = en.slice(en.indexOf("Using your own API key"), en.indexOf("Age and guardian approval"));
+    expect(own).toContain("Anthropic states");
+    expect(own).not.toMatch(/[一-龥]/);
+    for (const lang of ["zh-Hant", "en"]) expect(await page("/support?lang=" + lang)).toContain('id="delete-account"');
+  });
+  it("matches the policy to the backup, email and operator settings in use", async () => {
+    const plain = (await (await fixture(true)).app.inject({ url: "/privacy?lang=zh-Hant" })).body;
+    expect(plain).toContain("目前 Email 只用來識別帳號");
+    expect(plain).not.toContain("寄信服務");
+    const body = (await (await fixture(true, { BACKUP_RETENTION_DAYS: "27", MINOR_CONSENT_DISCLOSURE: "營運者另訂的<監護人>說明",
+      AI_DATA_TERMS_DISCLOSURE: "營運者另訂的 AI 說明" })).app.inject({ url: "/privacy?lang=zh-Hant" })).body;
+    expect(body).toContain("最多保存 27 天");
+    expect(body).not.toContain("目前不建立定期備份");
+    expect(body).toContain("營運者另訂的&lt;監護人&gt;說明");
+    expect(body).toContain("營運者另訂的 AI 說明");
+    vi.unstubAllEnvs();
+    // 自訂說明剛好是物件內建屬性的名稱時，英文頁仍須原樣顯示。
+    const custom = await fixture(true, { AI_PROVIDER: "openai", OPENAI_DATA_RECIPIENTS: "OpenAI", OPENAI_DATA_TERMS_DISCLOSURE: "constructor", OPENAI_DATA_TERMS_REVIEWED: "true" });
+    const english = await custom.app.inject({ url: "/privacy?lang=en" });
+    expect(english.statusCode).toBe(200);
+    expect(english.body).toContain('<p class="declaration">constructor</p>');
+  });
   it("retains public CSP, supports Railway health and sets headers on errors and preflights", async () => {
     const { app } = await fixture(true);
     const health = await app.inject({ url: "/api/health", headers: { host: "healthcheck.railway.app" } });

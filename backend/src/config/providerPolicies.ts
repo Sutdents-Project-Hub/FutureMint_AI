@@ -56,3 +56,11 @@ export const providerDeclarations = {
   xai: { recipients: ["xAI (SpaceXSI)"], reviewed: true,
     dataTerms: "使用你自己的 xAI API 帳戶處理。SpaceXSI 表示未經明確許可不會用 API 內容訓練模型，請求與回覆預設保存 30 天供濫用稽核後自動刪除。" },
 };
+
+// 公開頁英文版使用；以中文原文為鍵，營運者自訂的說明維持原文。
+export const providerTermsEnglish: Record<string, string> = {
+  [providerDeclarations.openai.dataTerms]: "FutureMint processes the content you send through the OpenAI API. OpenAI states that API data is not used for model training by default. Content may be kept for up to 30 days to detect abuse, or longer where required by law or to prevent harm. FutureMint has turned off response storage.",
+  [providerDeclarations.anthropic.dataTerms]: "Processed through your own Claude API account. Anthropic states that commercial API inputs and outputs are not used for model training by default and are generally deleted within 30 days. Policy violations, legal requirements or safety reviews for certain models may require longer retention.",
+  [providerDeclarations.gemini.dataTerms]: "Processed through your own Gemini API account. Content on paid plans is not used to improve Google products but is kept for a limited time to detect violations. Content on free plans may be used by Google to improve products and may be reviewed by people, so do not enter sensitive data. Google requires API users to be 18 or older.",
+  [providerDeclarations.xai.dataTerms]: "Processed through your own xAI API account. SpaceXSI states that API content is not used for model training without explicit permission. Requests and responses are kept for 30 days by default for abuse auditing and then deleted automatically.",
+};
