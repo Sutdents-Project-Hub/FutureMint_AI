@@ -37,8 +37,10 @@ internal class SubscriptionReminderStore(private val context: Context) {
 
     fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            notifications.createNotificationChannel(NotificationChannel(CHANNEL, "訂閱續訂提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "續訂前檢查使用情況的本機提醒"
+            notifications.createNotificationChannel(NotificationChannel(
+                CHANNEL, context.getString(R.string.subscription_notification_channel), NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = context.getString(R.string.subscription_notification_channel_description)
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             })
         }
@@ -58,6 +60,9 @@ internal class SubscriptionReminderStore(private val context: Context) {
         check(preferences.edit().putBoolean("enabled.$account", value).commit())
         if (!value) clear()
     }
+
+    /** A deleted account must not leave its identifier behind. */
+    fun forget(account: String) { check(preferences.edit().remove("enabled.$account").commit()) }
 
     fun state(account: String?): Map<String, Any> {
         val permission = permission()

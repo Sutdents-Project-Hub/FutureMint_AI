@@ -2,19 +2,30 @@ package tw.futuremint.futuremint_app
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val store by lazy { SubscriptionReminderStore(this) }
     private val binding = ReminderBinding()
+    private val exportFiles by lazy { ExportFileStore(cacheDir) }
+    private val exportExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var preparingExport = false
     private var reminders: MethodChannel? = null
     private var pendingOpenOwner: String? = null
     private data class PermissionRequest(val account: String, val generation: Int, val result: MethodChannel.Result)
@@ -25,6 +36,8 @@ class MainActivity : FlutterActivity() {
         // Capture a cold-launch tap before bind replaces the persisted alarm token.
         pendingOpenOwner = store.validTap(intent)
         super.onCreate(savedInstanceState)
+        // Catch up after a process exit or deep sleep.
+        removeExpiredExports()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -42,6 +55,10 @@ class MainActivity : FlutterActivity() {
 
     private fun handleReminder(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+        if (call.method == "shareExport") {
+            shareExport(args["text"] as? String, result)
+            return
+        }
         val account = args["owner"] as? String
         val requestedGeneration = args["generation"]
         val expected = when (requestedGeneration) {
@@ -56,6 +73,7 @@ class MainActivity : FlutterActivity() {
                 }
                 cancelPendingPermission()
                 store.bind(account)
+                (args["forget"] as? String)?.let(store::forget)
                 result.success(store.state(account))
                 val tapped = pendingOpenOwner
                 pendingOpenOwner = null
@@ -106,6 +124,72 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun removeExpiredExports() {
+        exportFiles.removeExpired(::removeExport)
+    }
+
+    private fun exportUri(file: File) =
+        FileProvider.getUriForFile(this, "$packageName.exports", file)
+
+    private fun removeExport(file: File) {
+        revokeUriPermission(exportUri(file), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        file.delete()
+    }
+
+    private fun shareExport(text: String?, result: MethodChannel.Result) {
+        if (text == null || preparingExport || isFinishing || isDestroyed) {
+            result.error("share_unavailable", "無法開啟分享", null)
+            return
+        }
+        preparingExport = true
+        val files = exportFiles
+        exportExecutor.execute {
+            val file = try {
+                files.create(text)
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            mainHandler.post {
+                preparingExport = false
+                when {
+                    isFinishing || isDestroyed -> {
+                        file?.delete()
+                        result.error("share_unavailable", "無法開啟分享", null)
+                    }
+                    file == null -> result.error("export_write_failed", "無法建立匯出檔", null)
+                    else -> presentExport(file, result)
+                }
+            }
+        }
+    }
+
+    private fun presentExport(file: File, result: MethodChannel.Result) {
+        try {
+            removeExpiredExports()
+            val uri = exportUri(file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("FutureMint AI", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, null))
+            // Android grants a temporary read only to the selected share target.
+            // Keep the file briefly so a target can open it after the chooser returns.
+            val context = applicationContext
+            mainHandler.postDelayed({
+                context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                file.delete()
+            }, ExportFileStore.TTL_MS)
+            result.success(null)
+        } catch (_: RuntimeException) {
+            file.delete()
+            result.error("share_unavailable", "無法開啟分享", null)
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != NOTIFICATION_REQUEST) return
@@ -150,6 +234,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         cancelPendingPermission()
+        exportExecutor.shutdown()
         reminders?.setMethodCallHandler(null)
         reminders = null
         pendingOpenOwner = null

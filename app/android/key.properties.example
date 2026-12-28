@@ -1,0 +1,6 @@
+# Copy to key.properties. Relative paths start from android/.
+# Keep the upload keystore and these credentials outside version control.
+storeFile=
+storePassword=
+keyAlias=
+keyPassword=

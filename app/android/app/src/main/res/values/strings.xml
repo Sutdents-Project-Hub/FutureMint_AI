@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subscription_notification_channel">訂閱續訂提醒</string>
+    <string name="subscription_notification_channel_description">你啟用提醒後，FutureMint AI 會在訂閱續訂前提醒你檢查近期的使用情況。</string>
+</resources>
