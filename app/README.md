@@ -1,6 +1,6 @@
 # FutureMint AI App
 
-Flutter 用戶端支援 iPhone 與 Android。沒有原生 iPad 版，Web 僅供測試。版本與依賴見 [pubspec.yaml](pubspec.yaml)，開發環境與檔案位置見[開發指南](../docs/development-guide.md)。
+Flutter 用戶端支援 iPhone 與 Android 手機，只有直式畫面，沒有平板版。Web 僅供測試。版本與依賴見 [pubspec.yaml](pubspec.yaml)，開發環境與檔案位置見[開發指南](../docs/development-guide.md)。
 
 ## 本機執行
 
@@ -63,7 +63,9 @@ macOS 可執行 `bash tool/build_ios_validation.sh` 檢查未簽章產物。Andr
 
 ### iPhone
 
-1. 在 macOS 的 Xcode 登入學生的 Apple 開發者帳號，確認新的 Bundle ID、團隊及簽章資格。
+1. 選一種簽章方式，並先登記新的 Bundle ID。
+   - App Store Connect API 金鑰：在 `.env.appstore.local` 填 `APPLE_API_KEY_ID` 與 `APPLE_API_ISSUER_ID`，`.p8` 放在 `~/.appstoreconnect/private_keys/`。金鑰需要「管理」權限，由 Apple 在雲端簽章，不必登入 Xcode，也不必登記裝置。這個方式還不支援 `APP_LINK_HOST`。
+   - Xcode 帳號：在 macOS 的 Xcode 登入學生的 Apple 開發者帳號，確認團隊及簽章資格。
 2. 複製 `ios/Flutter/Signing.local.xcconfig.example` 為同目錄的 `Signing.local.xcconfig`，設定 `DEVELOPMENT_TEAM` 和 `PRODUCT_BUNDLE_IDENTIFIER`。有設定 `APP_LINK_HOST` 時，該 Bundle ID 還要開啟 Associated Domains。
 3. 執行 `bash tool/build_ios_release.sh`。從 `build/release-ios/` 對應的建置目錄取得 IPA。
 4. 上傳前檢查簽章與版本，透過 TestFlight 驗收登入、通知與匯出。

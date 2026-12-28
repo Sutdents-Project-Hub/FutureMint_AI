@@ -17,7 +17,7 @@ flowchart LR
 
 | 元件 | 路徑 | 責任 |
 |---|---|---|
-| App | `app/` | Flutter 3.47 客戶端。正式平台是 iPhone 與 Android，不支援 iPad。介面、本機提醒、待確認操作的本機保存 |
+| App | `app/` | Flutter 3.47 客戶端。正式平台是 iPhone 與 Android 手機，只支援直式，[裝置範圍](deployment.md#裝置範圍)見部署指南。介面、本機提醒、待確認操作的本機保存 |
 | API | `backend/` | Fastify 5、TypeScript 7、Node.js 26。驗證、授權、契約檢查、AI 協調、確定性計算、資料存取、公開政策頁 |
 | PostgreSQL | 由平台提供 | 17 版。帳號、工作階段、財務資料、同意紀錄、限流與額度計數、migration 紀錄 |
 | 測試用 Web | `app/Dockerfile` | 同一份 Flutter 程式編成 Web，以 Nginx 在 port 3000 提供，`try_files` 回退到 `index.html`。只含公開設定，不是正式入口 |

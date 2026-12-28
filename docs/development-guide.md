@@ -106,7 +106,7 @@ API 從 `backend/src/http/server.ts` 追到 `application/futureMintService.ts`�
 
 ## 介面規則
 
-沿用 `AppPage`、共用元件與語意色彩。先做窄螢幕，確認深淺主題、200% 字級不溢位；Android 與 Web 另查橫向，iPhone 只支援直向。觸控目標至少 48 × 48 dp，內文對比至少 4.5:1。狀態要有文字或圖示，含載入、空白、錯誤與重試。完整規則見[設計規範](../design/futuremint-ai/MASTER.md)。
+沿用 `AppPage`、共用元件與語意色彩。先做窄螢幕，確認深淺主題、200% 字級不溢位；iPhone 與 Android 手機只支援直向，Web 與展開的摺疊機另查橫向。觸控目標至少 48 × 48 dp，內文對比至少 4.5:1。狀態要有文字或圖示，含載入、空白、錯誤與重試。完整規則見[設計規範](../design/futuremint-ai/MASTER.md)。
 
 ## 學生成員的 Git 流程
 

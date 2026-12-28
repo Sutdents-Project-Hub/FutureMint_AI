@@ -19,7 +19,7 @@ FutureMint AI 幫助開始管理零用錢與數位消費的青少年，在花錢
 
 ## 平台與導覽
 
-正式平台是 iPhone 與 Android，沒有原生 iPad 版。Web 只供測試。Flutter 用戶端透過 Fastify API 存取帳號資料與外部服務，詳見[系統架構](architecture.md)。
+正式平台是 iPhone 與 Android 手機，只支援直式，沒有平板版。Web 只供測試。Flutter 用戶端透過 Fastify API 存取帳號資料與外部服務，詳見[系統架構](architecture.md)。
 
 「首頁」、「紀錄」、「記一筆」、「學習」、「未來」五個分頁各自保留輸入與捲動位置。從詳細頁返回後應回到原分頁。切換帳號不可沿用上一人的畫面或資料。
 
