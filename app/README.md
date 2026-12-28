@@ -1,112 +1,79 @@
-# FutureMint App（Flutter）
+# FutureMint AI App
 
-iPhone 與 Android 為正式平台；iOS 不支援 iPad。Web 只供測試與預覽。
-
-## 技術
-
-- Flutter 3.47.x、Dart 3.13.x。Provider、go_router、http、flutter_secure_storage、shared_preferences、fl_chart。不安裝資料庫或 AI SDK。
-- App 只知道 API 網址與公開營運資訊。AI 金鑰、資料庫連線都在後端。
-- 視覺與版面規則見 [設計規範](../design/futuremint-ai/MASTER.md)。
-
-| 資料夾 | 內容 |
-|---|---|
-| `lib/app/` | 路由、底部導覽、主題與 App 入口 |
-| `lib/design/` | 顏色、間距、共用元件 |
-| `lib/shared/` | 頁面外框 `AppPage`、金額、分類圖示、狀態提示 |
-| `lib/features/` | 首頁、記一筆、紀錄、訂閱、提醒、學習、未來、設定、登入 |
-| `lib/state/`、`data/`、`auth/`、`core/` | 狀態、API 與訪客資料、登入工作階段、資料模型 |
-| `lib/reminders/`、`export/` | 本機提醒與資料匯出 |
-
-## 主要行為
-
-- 五個分頁保留各自的捲動位置與輸入；設定、訂閱、提醒與投資練習疊在分頁上，可用系統返回。
-- 記帳先整理成草稿，確認後才保存。只接受文字與貼上，不提供圖片上傳或辨識。
-- 多筆草稿逐筆確認或捨棄；已存一部分後不能重新整理。保存後沒收到回覆時鎖住該筆，以同一把冪等鍵「再次確認」；此狀態只在記憶體。金額共用 `lib/shared/amount_input.dart`，只收整數，上限 1 億。
-- 紀錄的分類篩選由 API 分頁處理。登入帳號保存需要連線，失敗時草稿留在畫面，沒有離線佇列。
-- 登出或登入失效時路由回到首頁，不保留前一人的頁面。
-- 訪客資料只在記憶體，離開後清除。登入資料一律由 API 依工作階段判斷擁有者。
-- 記帳、訂閱與虛擬下單會保存待確認的內容，連線中斷後以同一把冪等鍵確認，不重複入帳。
-- AI 助理：預設使用系統 AI；已聲明 18 歲以上者可填自己的 OpenAI、Claude、Gemini 或 Grok 金鑰。金鑰只存在輸入框，送出後清空，不寫入裝置。切換來源後要重新同意。
-- 拒絕 AI 仍可手動記帳、管理訂閱與閱讀固定教材。
-
-## 手機權限
-
-| 權限 | 平台 | 何時詢問 | 用途 |
-|---|---|---|---|
-| 通知 | iOS、Android 13+ | 使用者在設定開啟「訂閱提醒」時 | 續訂前一天 09:00 本機通知；內容不含名稱與金額 |
-| 網路 | Android | 安裝時自動取得 | 連線 API |
-| 開機完成 | Android | 安裝時自動取得 | 重開機後恢復提醒 |
-
-不使用相機、相簿、定位、麥克風、通訊錄、廣告識別碼、精準鬧鐘或背景電量豁免。匯出資料透過系統分享面板，不需要儲存權限。Android 為非精準排程，省電模式可能延後送達。
+Flutter 用戶端支援 iPhone 與 Android。沒有原生 iPad 版，Web 僅供測試。版本與依賴見 [pubspec.yaml](pubspec.yaml)，開發環境與檔案位置見[開發指南](../docs/development-guide.md)。
 
 ## 本機執行
 
-先啟動根 README 所述的 API，再執行：
+以下指令從 `app/` 執行。先依[專案首頁](../README.md)啟動獨立 API，或在登入頁選「先以訪客試用」。
 
-```bash
+```sh
 flutter pub get
-flutter run -d chrome --web-port=4173 \
-  --dart-define=API_BASE_URL=http://localhost:3000/api/
+flutter devices
+flutter run -d chrome --web-port=4173 --dart-define=API_BASE_URL=http://localhost:3000/api/
 ```
 
-`API_BASE_URL` 必須以 `/api/` 結尾，API 的 `ALLOWED_ORIGINS` 要包含 `http://localhost:4173`。
+在模擬器或手機上可執行 `flutter run -d <裝置代號>`。Android 模擬器要連電腦上的 API，加上 `--dart-define=API_BASE_URL=http://10.0.2.2:3000/api/`，只有除錯版允許這個 HTTP 位址。實機的 localhost 指向手機本身，連測試服務時用 `--dart-define=API_BASE_URL=https://api.example.invalid/api/` 的格式替換為可連線的 HTTPS 網址。
 
-## 品質檢查
+## 狀態與重試
 
-```bash
+[路由](lib/app/app_router.dart)保留五個分頁各自的輸入和捲動位置。設定、訂閱、提醒與投資練習可用系統返回鍵退出。登出或登入失效後重設導覽。
+
+[AppController](lib/state/app_controller.dart) 透過 [SessionStore](lib/auth/session_store.dart) 依帳號保存待確認的操作。手機使用安全儲存，測試用 Web 使用瀏覽器偏好儲存，請勿在共用瀏覽器使用真實資料。
+
+- 已送出且結果未明的記帳草稿、訂閱建立與虛擬訂單會保留原內容與冪等鍵。重開後登入同一帳號可再次確認。尚未送出的普通輸入不保證恢復。
+- 撤回 AI 同意時，裝置先停用 AI，背景重送直到伺服器確認。重開後也會接續。
+- 登出清除登入憑證，待確認操作保留到結果確定，或在本機 App 刪除帳號。若裝置寫入失敗，關閉後可能無法恢復。
+- 帳號寫入需要連線，沒有通用離線佇列。訪客資料只留在記憶體。詳見[資料與儲存](../docs/data-and-storage.md)。
+
+## 手機權限
+
+| 權限 | 平台 | 取得時機 | 用途 |
+|---|---|---|---|
+| 通知 | iPhone、Android 13 以上 | 主動開啟訂閱提醒時詢問 | 本機續訂提醒 |
+| 網路 | Android | 安裝時自動取得 | API 連線 |
+| 接收開機完成事件 | Android | 安裝時自動取得 | 重開機或更新 App 後恢復有效提醒 |
+
+不要求相機、相簿、定位、麥克風、通訊錄、廣告識別碼、精準鬧鐘或背景電量豁免。手機匯出走系統分享面板，不要求儲存權限。提醒時機與限制見[產品規格](../docs/product-spec.md)。
+
+## 檢查
+
+```sh
 dart format --output=none --set-exit-if-changed lib test integration_test
 dart analyze lib test integration_test
 flutter test
-python3 tool/test_release_readiness.py
-python3 tool/test_release_packaging.py
-bash tool/build_ios_validation.sh
+python3 -m unittest discover -s tool -p 'test_release_*.py'
 ```
 
-專案路徑含中文時，`flutter analyze` 會因工具本身的問題中斷，請用 `dart analyze`，規則相同。
+macOS 可執行 `bash tool/build_ios_validation.sh` 檢查未簽章產物。Android 原生測試與真機驗收見[測試指南](../docs/testing.md)。
 
-## 正式打包
+## 商店打包
 
-兩個平台共用同一份公開設定。先把 `.env.appstore.example` 複製成已忽略的 `.env.appstore.local`，填入正式 API、隱私權、支援網址、客服信箱、營運者與版本號。腳本會先檢查公開服務是否符合設定，不符就停止；它不上傳、不送審。
+使用 Bash、Python 3 和對應平台的開發工具。將 [.env.appstore.example](.env.appstore.example) 複製為 `.env.appstore.local`，填寫正式公開資料。這個檔案由 Shell 載入，含空格的值要加引號。
+
+| 欄位 | 內容 |
+|---|---|
+| `API_BASE_URL` | 以 `/api/` 結尾的正式 HTTPS 網址 |
+| `PRIVACY_POLICY_URL`、`SUPPORT_URL` | 隱私權與支援頁 |
+| `SUPPORT_EMAIL`、`SERVICE_OPERATOR` | 客服信箱與「FutureMint AI 團隊」 |
+| `APPLE_BUILD_NUMBER`、`ANDROID_BUILD_NUMBER` | 對應商店的建置編號 |
+
+發布腳本會連線核對公開服務，設定不符就停止。兩平台都在隔離目錄準備發布內容，不會自行上傳或送審。禁止將系統金鑰放進 Dart define 或提交本機簽章檔。
 
 ### iPhone
 
-1. 在 Xcode → Settings → Accounts 登入學生的 Apple 開發者帳號。
-2. 把 `ios/Flutter/Signing.local.xcconfig.example` 複製成 `Signing.local.xcconfig`，填入該帳號的 Team ID 與 Bundle ID。這個檔案不提交，換帳號不必改專案檔。
-3. 執行 `bash tool/build_ios_release.sh`，產物在 `build/release-ios/`。
-4. 用 Transporter 或 Xcode 上傳，先在 TestFlight 實機測試通知、匯出與登入。
+1. 在 macOS 的 Xcode 登入學生的 Apple 開發者帳號，確認新的 Bundle ID、團隊及簽章資格。
+2. 複製 `ios/Flutter/Signing.local.xcconfig.example` 為同目錄的 `Signing.local.xcconfig`，設定 `DEVELOPMENT_TEAM` 和 `PRODUCT_BUNDLE_IDENTIFIER`。
+3. 執行 `bash tool/build_ios_release.sh`。從 `build/release-ios/` 對應的建置目錄取得 IPA。
+4. 上傳前檢查簽章與版本，透過 TestFlight 驗收登入、通知與匯出。
 
 ### Android
 
-1. 建立自己的上傳金鑰，妥善備份。遺失後要向 Google 申請重設。
+1. 以 Android Studio 或 JDK 的 keytool 建立上傳金鑰，存放於專案外並安全備份。
+2. 複製 `android/key.properties.example` 為 `android/key.properties`。填寫 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。相對路徑從 `android/` 起算，發布不得使用除錯金鑰。
+3. 執行 `bash tool/build_android_release.sh`。在 `build/release-android/` 對應的建置目錄取得 `futuremint-ai.aab`。
+4. 透過 Play Console 設定 Play App Signing，先進行內部測試。雙平台提交條件見[商店資料](../docs/store-listing.md)。
 
-   ```bash
-   keytool -genkeypair -v -keystore ~/futuremint-upload.jks \
-     -alias upload -keyalg RSA -keysize 4096 -validity 10000
-   ```
+## 測試用 Web
 
-2. 把 `android/key.properties.example` 複製成 `android/key.properties` 並填入路徑與密碼。金鑰檔與設定檔都不提交；使用除錯金鑰時會拒絕打包。
-3. 執行 `bash tool/build_android_release.sh`，產物是 `build/release-android/` 內的 AAB。
-4. 上傳到 Play Console 的內部測試，啟用 Play App Signing。
-
-商店文案、隱私問卷與雙平台待辦見 [商店資料](../docs/app-store-metadata.md)。
-
-## 測試用 Web 映像
-
-```bash
-docker build \
-  --build-arg BUILD_ENV=validation \
-  --build-arg API_BASE_URL=http://localhost:13000/api/ \
-  --build-arg PRIVACY_POLICY_URL=http://localhost:13000/privacy \
-  --build-arg SUPPORT_URL=http://localhost:13000/support \
-  --build-arg SUPPORT_EMAIL=local-validation@example.invalid \
-  --build-arg SERVICE_OPERATOR=FutureMint-local-validation \
-  -t futuremint-web .
-```
-
-Nginx 監聽 3000，深層連結會回到 `index.html`。`API_BASE_URL` 編譯在產物中，改網址要重新建置。不得把任何金鑰放進 Dart define。
-
-## 其他
-
-- 圖示原稿在 `design/futuremint-ai/assets/app-icon.png`，更換後在 `app/` 執行 `python3 tool/generate_ios_icons.py`。
-- iOS 只使用系統 HTTPS，`ITSAppUsesNonExemptEncryption=false`；新增加密套件時要重新評估。
-- 年齡、監護人、家庭與寄信規則見 [安全與隱私](../docs/security-and-privacy.md)，實測結果見 [測試證據](../docs/testing-and-evidence.md)。
+從專案根目錄執行 `docker compose build web` 可依 [Compose 設定](../compose.yaml) 產生驗證映像。
+公開網址在建置時寫入，變更後須重建。API 的 `ALLOWED_ORIGINS` 必須包含完整的 Web 來源，含通訊協定和連接埠。

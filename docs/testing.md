@@ -1,0 +1,107 @@
+# 測試與驗收
+
+以合成資料驗證[產品規格](product-spec.md)。先測計算與權限，再測跨頁狀態、資料庫與發布產物。真機送達、外部服務與正式環境另行驗收。
+
+## 測試範圍
+
+| 層次 | 主要檢查 |
+|---|---|
+| API 領域與 HTTP | 預算、訂閱日期、試算、欄位驗證、帳號隔離與錯誤回應 |
+| PostgreSQL | 遷移、並行寫入、同意資格、AI 請求限制與金鑰、刪除後還原核對 |
+| Flutter | 狀態與元件、訪客流程、跨帳號切換、斷線重試、放大字級 |
+| Android 原生 | 提醒排程規則與匯出暫存檔 |
+| 發布工具 | 隔離打包、公開設定檢查及產物排除測試套件 |
+
+## API 與資料庫
+
+在 `backend/` 使用 Node.js 26.15.1。先用 `npm ci` 安裝依賴。
+完整測試需要獨立、可拋棄的 PostgreSQL 17 資料庫。測試連線須能建立及刪除 schema。禁止指向正式或共用資料庫。
+
+本機可用拋棄式容器，只綁定本機、沒有密碼，停止後資料即清除：
+
+```sh
+docker run --rm -d --name futuremint-test-db -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=futuremint_test postgres:17-alpine
+FUTUREMINT_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/futuremint_test npm test
+docker stop futuremint-test-db
+```
+
+容器啟動約需數秒，太早連線會失敗，重跑測試即可。Windows PowerShell 先執行 `$env:FUTUREMINT_TEST_DATABASE_URL = 'postgresql://postgres@127.0.0.1:55432/futuremint_test'`，再執行 `npm test`。改用有密碼的資料庫時，不要把連線字串寫進指令歷史或文件。
+
+未設定或留空時，五組資料庫測試會跳過。請檢查 Vitest 的 skipped 數量。一般 `DATABASE_URL` 不能替代測試變數。
+
+```sh
+npm run typecheck
+npm run build
+npm run evaluate:captures
+npm audit --audit-level=high
+```
+
+### 合成記帳案例
+
+[評估程式](../backend/scripts/evaluateCaptures.ts) 在固定參考時間，以 `DemoAiProvider` 解析 [30 筆合成輸入](../backend/test/fixtures/capture-evaluation.json)。案例包含收入、多筆支出、訂閱、分帳、缺金額、相對日期、折扣、否定句及無關文字。
+
+檢查草稿數、拒絕結果、類型、分類、金額、日期與格式。報告輸出至 `backend/reports/capture-evaluation.md` 及同名 JSON。既有回歸基準為 30／30 筆通過，僅衡量固定規則回歸，不可推論外部 AI 準確率、真實使用分布或教育成效。報告受版本控制，每次執行都會更新產生時間；沒有要更新基準時，用 `git restore backend/reports/` 還原。
+
+## App 與發布工具
+
+在 `app/` 執行。單獨追查斷線或回覆順序時，可執行 `flutter test test/state/uncertain_results_test.dart`。
+
+```sh
+flutter pub get
+dart format --output=none --set-exit-if-changed lib test integration_test
+dart analyze lib test integration_test
+flutter test
+python3 -m unittest discover -s tool -p 'test_release_*.py'
+```
+
+有 Android SDK 與 JDK 時，先從 `app/` 執行 `flutter build apk --debug` 準備本機 Gradle 工具，再到 `app/android/` 執行 `./gradlew :app:testDebugUnitTest`。Windows PowerShell 使用 `.\gradlew.bat :app:testDebugUnitTest`。
+
+在安裝 Xcode 的 macOS 從 `app/` 執行 `bash tool/build_ios_validation.sh`。這只檢查未簽章的 iPhone release。正式簽章步驟見 [App 文件](../app/README.md)。
+
+## 持續整合
+
+[CI](../.github/workflows/ci.yml) 在推送到 `main` 或以 `main` 為目標的 Pull Request 執行。
+
+| 工作 | 檢查內容 |
+|---|---|
+| API checks | PostgreSQL 17、依賴稽核、Vitest、型別、建置、合成案例 |
+| Flutter checks | 格式、靜態分析、兩組發布工具測試、Flutter 測試及 Web 驗證建置 |
+| iOS unsigned archive check | macOS 未簽章 iPhone 建置 |
+| Docker image build checks | API 與測試用 Web 映像建置 |
+
+Android 原生單元測試、正式簽章與部署須另行執行。
+
+## 手動驗收
+
+- [ ] 訪客試記兩筆支出，確認一筆、捨棄一筆。離開後重進，確認資料重設。
+- [ ] 分別測未滿 15 歲、15–17 歲與成年流程。監護人同意撤回後仍可匯出及刪除，不能繼續寫入。
+- [ ] 拒絕 AI 後手動記帳並閱讀教材。測試切換來源、撤回逾時及重開，確認舊回覆無法重啟 AI。
+- [ ] 送出記帳、訂閱與訂單時模擬回覆遺失。切換帳號、重新登入再確認，每筆只寫入一次。
+- [ ] 篩選下一頁才有的分類，編輯與刪除後核對可用預算。檢查月底、閏日及跨時區續訂。
+- [ ] 在兩平台測拒絕、允許、點擊及登出後清除通知，Android 另測重新開機。分享匯出檔並檢查不含金鑰。
+- [ ] 以兩個帳號測邀請、退出與摘要範圍，再用無關帳號驗證隔離。
+- [ ] 重跑相同 FutureSeed 情境，核對曲線。檢查行情日期、備援標示與餘額不足的訂單。
+- [ ] 核對亮暗主題、200% 字級、載入、空白、失敗與重試狀態。Android 與 Web 另查橫向，iPhone 只支援直向。
+- [ ] 以螢幕閱讀器、完整鍵盤操作、色覺模擬與減少動態效果走過主要流程。
+- [ ] 用隔離帳號檢查刪除後無法登入及舊備份還原後的刪除核對。保留去識別化結果。
+
+## 最近一次完整結果
+
+2026-12-28 本機及隔離環境驗證紀錄，使用合成資料。以下數字不代表遠端 CI 或商店驗收。
+
+| 項目 | 結果 |
+|---|---|
+| Flutter 測試 | 423／423 通過 |
+| API 測試 | 37 檔，323／323 通過，含真實 PostgreSQL 17，無跳過 |
+| 發布工具 | 21／21 通過 |
+| Android 原生 | 11／11 通過，含提醒 8 項、匯出 3 項 |
+| npm audit | 0 項已知弱點 |
+| iOS release | 未簽章建置成功 |
+| 靜態檢查 | Dart 分析、格式及 API 型別檢查通過 |
+
+模擬器已檢視 iPhone 訪客與斷線畫面、Android 登入、提醒排程及分享面板。隔離 API 容器已檢查健康狀態、帳號、訂閱、篩選與公開頁面。無效金鑰的拒絕測試無法證明有效金鑰能正常使用。
+
+## 尚未驗證
+
+四家 AI 供應商的真實金鑰、額度與回答品質，SMTP 實際寄達，簽章版 iOS 與 Android、真機通知送達，Railway 部署與還原演練，以及青少年可用性測試均未完成。螢幕閱讀器、完整鍵盤、色覺與減少動態效果沒有做過人工驗收。`app/integration_test/` 的跨畫面流程未納入 CI，也沒有執行紀錄。公開政策仍待營運與法律查核。

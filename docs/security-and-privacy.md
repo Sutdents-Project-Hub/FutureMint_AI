@@ -1,141 +1,139 @@
-# 安全、身份與隱私
+# 安全與隱私
 
-## 2026-12-28 更新
+本文件說明系統如何保護帳號、財務資料與使用者的 AI 金鑰，並列出已知缺口。資料表與保存期限見 [資料與儲存](data-and-storage.md)，供應商資料處理見 [外部整合](integrations.md)。
 
-- 執行環境改用 Node.js 26 LTS，直接依賴全部升級；實際版本與 `npm audit` 結果見[測試證據](testing-and-evidence.md)。
-- 系統 AI 改為 OpenAI 官方 API；新增成年使用者自備金鑰，規則見下方「使用者自備的 AI 金鑰」。
-- 補強安全標頭、日誌遮蔽、逾時與平順關閉，並為 Railway 新增明確開啟的來源 IP 設定。
-- 2026-10-29 的維護紀錄保留在[測試證據](testing-and-evidence.md#2026-10-29-資安維護)與[部署說明](deployment.md#2026-10-29-資安維護)。
+## 身分與工作階段
 
-## 身份與授權
+- 以 Email 與密碼註冊登入。密碼 8–128 字元，需含英文字母與數字。App 註冊與重設頁要求輸入兩次，確認值只在 Client 比對，不送出。
+- 密碼用 scrypt（64 位元組輸出）加每帳號隨機 salt 雜湊，以 timing-safe 比對。資料庫沒有明文。
+- 工作階段 token 是 32 位元組隨機值（43 字元 base64url），Client 拿到明文，資料庫只存 SHA-256。有效 7 天。登出請求送達 API 時立即撤銷；離線登出只清除裝置上的 token 並顯示提示，伺服器端的工作階段最長維持到 7 天到期。
+- 建立工作階段時會確認密碼雜湊未變。重設密碼會在同一交易撤銷該帳號所有工作階段。
+- 每個請求從 token 推出帳號。路由不接受 Client 指定的使用者、價格或分享對象。
+- 刪除帳號需再輸入目前密碼。成功後帳號資料依外鍵刪除，只留刪除 journal（帳號編號的雜湊與時間，屬假名化資料，不是匿名資料）。
+- Email 只是登入識別。沒有 SMTP 時不驗證信箱，也不用它判斷帳號所有權。啟用 SMTP 後，未驗證的帳號只能使用帳號、資格、匯出與刪除等少數端點。
+- Client 用「工作階段世代」避免舊的 401 或舊的非同步結果清掉新登入；儲存操作依序執行。
 
-- Email/password registration 與 login 由 Fastify API 處理。
-- 註冊與重設密碼採 8–128 個字元，需包含英文字母與數字。App 註冊與公開重設頁面要求確認密碼；兩次輸入不一致時阻止送出，確認值僅在 Client 比對、不傳送 API 或保存。登入直接驗證既有密碼，不要求再次輸入。
-- Password 以 Node.js scrypt、每個帳號隨機 salt 與 timing-safe compare 驗證；資料庫不保存明文 password。
-- Session token 使用 cryptographically random bytes，Client 只收到明文 token；PostgreSQL 只保存 SHA-256 token hash。
-- Session 七天到期；logout 設 revoked timestamp。
-- API 每次從 session 推導 account，所有 repository query 都依 account `user_id`；不接受 Client 指定 ownership。
-- 已保存的 MoneyEvent 只能由擁有該 session 的帳號完整更新或刪除；更新不接受／改寫建立時的 idempotency key，查無該帳號紀錄時回相同 404。
-- App 內帳號刪除需目前密碼再驗證與文字二次確認；成功後以同 transaction 保存僅含 account ID 雜湊與時間的最小刪除 journal，再刪除 live account 及 FK cascade 資料、使現有 sessions 失效並清除 Client token。
+## 年齡與監護人
 
-帳號流程已補上 Email ownership verification、一次性 password reset 及重設後所有 session 失效；production 可不設定 SMTP，此時開放未驗證 Email 的註冊／登入，新的寄信流程停用；帳號 Email 僅作登入識別，不能當成信箱所有權、帳號復原或監護人身分證明。仍未提供 MFA、獨立的所有裝置登出、breached-password screening 或家庭所有權轉移；這些功能不等於正式未成年人營運條件已獲確認。
+- 服務限臺灣 15 歲以上。現行政策版本 `tw-service-age-15-in-app-v2`。註冊時送 `ageBand`（`under-15`、`15-17`、`18-plus`）、政策版本與 `accepted: true`。`under-15` 不能建立正式帳號，只能用訪客。
+- 15–17 歲：在孩子登入的裝置上，由家長或法定代理人閱讀並勾選聲明。畫面是一個勾選項，內容涵蓋年滿 18 歲、是法定代理人、已閱讀並同意；App 呼叫 `POST /api/privacy/guardian-consent/in-app` 時分成三個欄位送出，三項須全為 true，政策版本也須是現行版本。首次核准會清除舊 token、將版本號加一並解除 AI 同意；已核准時重送不再改變。
+- 這是帳號內的聲明紀錄，沒有監護人獨立登入，也沒有身分查核，不能稱為身分驗證。
+- 年齡區間一旦宣告就鎖定，不能自行改成年，更正需由客服查核。
+- 孩子可在設定撤回監護人同意（`DELETE /api/privacy/guardian-consent`）。
+- 未宣告、未核准或已撤回時，正式環境擋下建立與修改資料的端點及外部 AI。本人仍可登入、讀取、匯出、求助、刪除事件或帳號、停止追蹤訂閱、停用邀請碼與離開家庭。
+- 資格檢查只在 `NODE_ENV=production` 啟用，本機與測試預設關閉。
+- 服務資格、家庭摘要分享、AI 授權是三個獨立選擇，彼此不連動。
+- 舊的 Email 監護人流程（`/request`、`/confirm`、`/withdraw`、`/withdrawal-request`）保留作相容。發信的端點需要 SMTP；已寄出的連結仍依 token 規則使用：30 分鐘到期、只能用一次，且受政策版本與資格版本號限制。Email 控制權不證明法定代理人身分。
 
-### 家庭關聯與資料權限
+## 家庭權限
 
-- 家長帳號可建立 24 字元、區分大小寫的 base64url 邀請碼（144-bit 隨機）；孩子帳號輸入邀請碼後加入同一個 `family_id`。同一帳號不可加入兩個家庭。
-- 家長只能取得孩子的 `childSummaries`：預算、收入／支出／訂閱彙總、可用金額、目標進度、提醒數量與教學摘要；API 不回傳孩子的交易事件、原始輸入、email 或投資訂單。
-- 孩子只能看到家庭成員的角色標籤，不會取得家長的預算、流水或摘要。家長有孩子關聯時不可直接離開，避免留下無主家庭。
-- 帳號加入家庭後角色會鎖定；若要從孩子改成家長或反過來，必須先解除家庭關聯，避免藉由修改 profile 繞過權限。
-- 邀請碼只在建立／更新時回傳家長，資料庫只保存 SHA-256 hash；24 小時到期，可更新或停用。一般家庭查詢不回傳原碼；實際授權在 API 由 session 推導 user id 並再次檢查 account role，Client 不可自行指定被分享的 user id。
+- 只有家長角色能建立邀請，只有孩子角色能加入。加入家庭後角色鎖定，要改角色須先離開。
+- 邀請碼 18 位元組隨機（24 字元 base64url），資料庫只存 SHA-256，24 小時到期，可更新或停用。
+- 所有成員都會取得家庭編號，以及每位成員的帳號編號、角色與標籤（例如「孩子帳號 1」），不含 Email。家長另取得每位孩子的彙總：預算、收入、支出、訂閱付款、每月固定支出、可用金額、目標進度、一句分析摘要（可能包含想要占比）與提醒數量。沒有逐筆交易。
+- 家長仍有孩子關聯時不能離開家庭。家長刪除帳號時，家庭一併解散。
+- 加入前 App 會明確詢問孩子是否同意分享彙總；離開家庭不需要資格檢查。
+- 角色與成員變更使用帳號鎖；資料庫另有 trigger 檢查角色一致。
 
-## API 邊界
+## AI 同意與自備金鑰
 
-- Fastify body limit 32 KiB；Zod 驗證 request。
-- CORS 僅允許 `ALLOWED_ORIGINS` 完整 origins；未填時使用 PUBLIC_BASE_URL 的 API自身origin；production 只接受 HTTPS origin，帶 path／尾端 `/` 或格式錯誤即拒絕啟動。
-- 全域 rate limit 120 requests／minute；auth routes 10 requests／minute；AI 產生／陪讀 routes 20 requests／minute。正式 PostgreSQL adapter 使用跨 instance 原子計數；另外限制同一 email 的帳號請求與同一 user 的 AI 請求，key 只存 hash。來源 IP 有兩種設定，只能擇一：`TRUSTED_PROXY_CIDRS` 只接受實際連入的 proxy IP／CIDR；`CLIENT_IP_HEADER=x-real-ip` 只在容器僅能經由平台代理連入時使用（Railway）。兩者都空白時不信任任何轉送標頭，也不使用 hop count。自架主機的防火牆不得公開 container port。
-- Response 使用 no-store、nosniff、frame deny、referrer policy 與 restrictive CSP。
-- PostgreSQL query 全部使用 parameter placeholders。
-- AI 回覆視為不可信任：去 fence／抽 JSON 後再做 schema、列舉、金額、日期與範圍驗證；教育回答只接受嚴格 topic ID／不重複的順序，不接受模型提供的正文、建議或 URL；畫面內容一律從受控繁體中文教材取得。解析建議理由、澄清與拒絕文案也映射為程式提供的說明，無效結構回 `ai_invalid_output`。
-- 金額、預算、訂閱、六個月收支與三條投資情境由 deterministic code 計算；AI 不產生資產數值。
-- 虛擬投資價格只由後端市場 adapter 選取，Client 不可自訂成交價；後端驗證現金、持有量、教學標的與 idempotency。
-- 公開市場 route 只回傳已篩選的 TWSE 日資料並有獨立 rate limit；不含使用者、帳號或投資組合資訊。
+- 系統預設是 OpenAI 官方 API，金鑰只在 API 的 runtime。App 與 Web 不內建也不保存 AI 金鑰；使用者輸入自備金鑰時，只在送往 API 的過程中短暫經手。
+- 同意綁定使用中來源的政策版本。指紋取來源、供應商代號與名稱、模型、隱私版本、接收者、條款與確認狀態的 JSON，計算 SHA-256 後取前 24 個十六進位字元。內容變動後舊同意失效。年齡或監護人資格重新宣告、核准或撤回時，資格版本號改變，原同意也會失效。撤回後立即阻擋新請求；已通過檢查的請求可能完成，無法承諾中途取消上游。
+- 同意畫面顯示供應商、模型、接收者與資料條款。供應商說明未確認（`reviewed=false`）時，授權與呼叫都被擋下，手動功能與固定教材不受影響。
+- 傳給供應商的內容：記帳文字、語言與參考時間；微課只送近期分類與是否有目標；學習規劃另送帳號角色、是否有訂閱與是否有未判定的消費；教練只送主題與問題。系統不附上帳號 Email、密碼或完整流水，但使用者自行輸入的文字會原樣送出，不做遮蔽。不接受圖片。
+- 自備金鑰只限已完成現行聲明的 18 歲以上帳號，儲存與每次使用都檢查。流程：先向供應商驗證金鑰與模型，再以 AES-256-GCM 加密，IV 每筆隨機，驗證資料綁定帳號、供應商與主金鑰版本。
+- 回應只顯示末四碼。日誌、錯誤與匯出都不含金鑰。供應商主機固定寫在程式內，不跟隨轉址，也不接受自訂網址。
+- 儲存與測試金鑰合計每帳號每分鐘 10 次。資格改變後，金鑰立即停用，但設定頁仍列出並允許本人刪除。
+- 金鑰失效或額度不足直接回報，不改用系統金鑰。輸出若含金鑰字串，視為無效輸出。
+- 主金鑰換新：舊值放 `AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`，使用者讀取設定時逐筆改用新金鑰重存。確認全部轉換後才移除舊值。主金鑰遺失無法還原，使用者要重新輸入。
+- AI 輸出一律不可信：抽出 JSON、過 Zod、列舉與範圍檢查，繁體中文檢查，並由程式提供說明文字。範圍外或涉及自傷、盜取憑證等內容，先由確定性規則攔下；這是第一道邊界，不保證偵測所有不當輸入。
 
-## 秘密
+## API 防護
 
-只放 API 的平台 runtime 環境變數：
+| 項目 | 設定 |
+|---|---|
+| 大小與逾時 | body 上限 32 KiB；連線逾時 30 秒；請求逾時 20 秒。記帳文字 800 字、教練問題 300 字 |
+| 每來源 IP | 除 `/api/health` 外所有路由合計每分鐘 120 次 |
+| 登入、註冊、刪除帳號、驗證與重設、年齡與監護人、匯出、邀請碼更新與停用 | 每 IP 對每條路由每分鐘 10 次；另依請求中的 Email，沒有時依 Bearer token，跨這些路由合計每分鐘 10 次。兩者都沒有時（例如只帶信件連結 token）只有 IP 限制 |
+| 產生 AI 內容的四條路由 | 每 IP 對每條路由每分鐘 20 次，另依帳號跨四條合計每分鐘 20 次；額度另計，見 [外部整合](integrations.md) |
+| `GET /api/market/quotes`、`GET /api/investment-lab` | 每 IP 對每條路由每分鐘 60 次 |
+| 儲存 | PostgreSQL 原子計數（跨實例）；記憶體模式只在單一程序內。鍵一律是雜湊，不存 IP、Email 或 token |
+| CORS | 只允許 `ALLOWED_ORIGINS` 的完整 origin，未填用 `PUBLIC_BASE_URL`；正式環境只接受 HTTPS、不帶路徑與尾端 `/`，不接受 `*`。其他 origin 的預檢回 403。原生 App 不送 Origin，不受影響 |
+| 回應標頭 | `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy`、COOP 與 CORP `same-origin`、正式環境加 HSTS；API 的 CSP 為 `default-src 'none'; frame-ancestors 'none'` |
+| SQL | 全部使用參數化查詢 |
+
+**來源 IP：** 有兩種設定，只能擇一，同時設定會啟動失敗。`TRUSTED_PROXY_CIDRS` 只信任列出的代理 IP 或 CIDR，不使用 hop 數。`CLIENT_IP_HEADER=x-real-ip` 只在容器只能經平台代理連入、且代理會覆寫該標頭時使用；標頭缺少、無效或多值時改用連線位址，完全忽略 `X-Forwarded-For`。兩者都空白時，不信任任何轉送標頭。自架主機的防火牆不得開放容器埠。
+
+## 秘密管理
+
+只放平台的 runtime 環境變數，不放進 build 參數：
 
 - `DATABASE_URL`
 - `OPENAI_API_KEY`
 - `AI_CREDENTIAL_ENCRYPTION_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`
-- `SMTP_USER`、`SMTP_PASSWORD` 等郵件認證資料
+- `SMTP_USER`、`SMTP_PASSWORD`
 
-可公開但仍需正確設定：
+Flutter 建置只帶公開設定：`API_BASE_URL`、`PRIVACY_POLICY_URL`、`SUPPORT_URL`、`SUPPORT_EMAIL`、`SERVICE_OPERATOR`。這些會進入 App 與 Web 套件，不是秘密。
 
-- Flutter build argument `API_BASE_URL`
-- API `ALLOWED_ORIGINS`
-- `OPENAI_MODEL`（不是機密）
+本機直接執行 API 時，秘密放被忽略的 `backend/.env`。本機 Docker Compose 放被忽略的根目錄 `.env`。不讀取或複製舊工具留下的 `local.settings.json`。Repository、Dockerfile、文件、測試資料與日誌都不得出現真實金鑰、密碼、token、連線網址或學生資料。測試的郵件設定只用 `*.example.invalid` 主機與合成帳密，寄信測試用 mock。
 
-本機直接啟動 API 時，秘密只放已忽略的 `backend/.env`；本機 Docker Compose 則只放已忽略的根目錄 `.env`，由 Compose 在 API runtime 注入。歷史上可能存在的 ignored `local.settings.json` 不再使用，也不得讀取、提交或複製。GitHub repository、Dockerfile、build arguments、Flutter bundle、文件、測試 fixture 與 log 都不得含真實 key、password、token、connection URL 或學生資料。
+收到秘密掃描通知時，先對照原始 commit 與檔案。若是真實憑證，先向供應商撤銷或輪替，再更新 runtime 設定；刪檔或改為私有不算撤銷。
 
-SMTP 單元測試只用明示的合成帳密及 `smtp.example.invalid` 主機；啟動設定驗證不建立 transport，寄信測試使用 mock，不連真實 SMTP。收到秘密掃描通知時先對照原始 commit／檔案與 fixture；若是真實憑證，先由供應商撤銷／輪替，再更新 runtime secrets，不能把刪檔或改 private 當成撤銷。合成 fixture 誤報的證據與線上結案狀態見 `docs/testing-and-evidence.md`。
+## 日誌
 
-## Log 與錯誤
+- 只記請求編號、路由、供應商事件類型、延遲與用量數字。請求只記方法與路由樣板。
+- 不記 Authorization、Email、密碼、token、記帳原文、完整財務事件、提示詞、AI 回應、連線字串或堆疊。日誌設定另外遮蔽 `authorization`、`apiKey`、`password`、`token` 欄位。
+- 回給 Client 的錯誤只有安全的代碼與說明，不含 SDK、SQL 或堆疊。
+- 平台的存取紀錄、建置紀錄與資料庫日誌要另外檢查保存期限與存取權限。
 
-- API log 只記 request ID、route outcome、provider event type 與安全的 latency／錯誤類型。
-- 不記錄 Authorization header、email、password、session token、capture 原文、完整財務事件、prompt、AI response、SQL connection string 或 stack response。
-- Client 只顯示可操作的安全錯誤；server error 不回 SDK／SQL／stack detail。
-- 平台存取紀錄、建置紀錄與 PostgreSQL log 也需檢查 retention 與存取權限。
+## 裝置端資料與通知
 
-## 隱私與外部 AI
+- 原生 App 的 token 與待確認操作放系統安全儲存；Web 用瀏覽器儲存空間。舊版留在偏好設定的 token，確認寫入安全儲存後才移除。Android 關閉自動備份與裝置轉移。
+- 登出清除 token，保留待確認操作；App 內刪除帳號則連同本機待確認操作與提醒設定一併清除，清除失敗時顯示提示。
+- 通知只在本機排程，內容不含金額或訂閱名稱。只有使用者啟用提醒時才要求通知權限。Android 接收器不對外開放，開機與更新後恢復排程時核對本機綁定 token。登出、刪除或切換帳號會取消已排定與已送達的提醒，舊帳號的權限回覆與點擊不能導向新帳號。
+- 匯出檔是明文 JSON，經系統分享面板交出；暫存檔的清除時機見 [資料與儲存](data-and-storage.md)。
 
-當前外部供應商會收到單次 capture 文字；學習規劃只送分類、月預算及目標是否存在等最小摘要，陪讀只送問題與主題，不送完整流水或密碼。文字／貼上是唯一入口，沒有圖片或 OCR；原文不持久化，但傳送外部仍需明確授權。
+## 公開隱私頁
 
-Client 顯示目前 provider、requested model、接收方與資料條款；API 的 `aiConfig.ts` 對 provider、model、base URL、recipients、terms 及 `PRIVACY_POLICY_VERSION` 產生 `third-party-ai-v3-<fingerprint>`，不包含金鑰。授權必須附該帳號目前使用中供應商的 `policyVersion`；供應商、模型或公開說明變動後舊授權失效，四個 AI 入口都在呼叫供應商前攔截。不自動切換 provider，拒絕／撤回後仍可使用手動功能及受控教材。
+`/privacy` 與 `/support` 由 API 依設定產生，提供繁體中文與英文、淺色與深色，不使用 cookie、追蹤或第三方資源。內容依序涵蓋重點、蒐集項目與用途、處理者、AI 傳送內容、年齡與監護人、家庭分享、保存期限、刪除、裝置資料、不提供資料的影響與當事人權利，項目參考[個人資料保護法](https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=I0050021)第 3、8 條整理，不是律師審閱。
 
-撤回會阻止新請求；結果不明時，App 先停用 AI 並持續重送，重開 App 後也一樣。已完成資格／授權 admission 的請求可能完成，不能承諾中途取消上游。供應商條款、保留、訓練、subprocessors、地區及刪除能力需營運查核，程式內同意不代表已法遵。TWSE request 只取公開市場資料，不送帳號、持倉或訂單。
+- 正式環境需要真實的營運者、客服信箱、資料地區與 `PRIVACY_POLICY_REVIEWED=true`，缺少即拒絕啟動。這個旗標代表營運者讀過並採用內容，不代表法遵完成。
+- 未確認時 `/privacy` 與 `/support` 回 503。
+- 動態內容（營運者、信箱、地區、供應商說明）一律 HTML escape。內建的供應商說明在英文頁有對應譯文，營運者自訂的條款維持原文。
+- 一次性連結的 token 放在 URL fragment，GET 不消耗，頁面載入後立即清除網址，按鈕以 POST 送出；語言切換不把 token 放進 query。
+- 新增或移除保存欄位、AI 傳送欄位或處理者時，修改 `backend/src/http/public-page-content.ts` 的兩種語言，並更新 `publicConfig.ts` 的 `PRIVACY_POLICY_VERSION` 預設值。版本改變會讓 AI 同意失效。
+- `BACKUP_RETENTION_DAYS` 為 0 時，頁面寫「目前不建立定期備份」；大於 0 時寫最多保存天數，所以必須與平台實際設定一致。
 
-## 部署 checklist
+## 帳號恢復
 
-- Railway、Coolify 與 GitHub 帳號啟用 MFA，GitHub App 只授權單一 private repository。
-- PostgreSQL 不公開 port；使用 internal URL 與唯一高強度 credentials。
-- Frontend／API 強制 HTTPS；`ALLOWED_ORIGINS` 不含 `*` 或 preview wildcard。
-- Secret 只設 runtime，部署或截圖前遮蔽。
-- 本輪不建立定期備份；若日後啟用，排程寫入受控 storage 並實際驗收 restore，不把設定天數當成已備份證據。
-- 上線前輪替任何曾貼在聊天、截圖、PDF 或 log 的測試 key。
+- 啟用 SMTP：驗證與重設 token 是 256 位元隨機值，只存雜湊，30 分鐘到期，每帳號每用途只保留最新一枚。重設信只寄給已驗證的信箱；查無帳號、信箱未驗證、寄送失敗都回相同的 accepted。
+- 未啟用 SMTP：寄出驗證信與重設信的端點在查帳號前就回 `mail_disabled`。先前已寄出、仍有效的連結不受影響。使用者聯絡客服，營運者先確認身分，不能只憑 Email 恢復帳號。
+- 啟用 SMTP 的設定見 [部署說明](deployment.md)。
 
-## 帳號恢復與並行保護
+## 已知限制
 
-驗證／重設 token 使用 256-bit 隨機值，資料庫只存 hash，30 分鐘到期且每個帳號／用途只保留最新一枚。密碼重設以交易消耗 token、更新密碼並使 sessions 失效；登入建立 session 也確認仍為同一版密碼。查無帳號與郵件失敗的重設申請均回相同 accepted，不回 token。郵件連結使用 URL fragment，GET 不消耗；頁面清除網址 fragment，按鈕 POST 才消耗 token，採 no-referrer、自有 CSP，不載入第三方資源。
+- 沒有 MFA、獨立的「登出所有裝置」、洩漏密碼比對與家庭所有權轉移。
+- 年齡與監護人是聲明，不是身分驗證；正式的未成年人營運條件尚待查核。
+- 註冊時 Email 重複會回 409，可探測某 Email 是否已註冊。
+- 沒有 CAPTCHA 與網站防火牆；防濫用靠限流與額度。
+- 來源 IP 的正確性取決於平台代理設定，部署後必須實測。
+- 內容安全規則是簡單的第一道邊界。
+- 匯出檔為明文。
+- 資料庫備份與還原、SMTP 實際送達、四家供應商的真實金鑰與額度尚未驗證。
+- Migration 只能前進。
 
-原生 Client 使用 flutter_secure_storage（iOS Keychain）；從舊 SharedPreferences 遷移成功後才移除舊值。Web 仍使用瀏覽器 local storage，登出或到期會清除。Client 用 session epoch 防止舊 401／舊非同步結果清掉新登入，儲存操作依序執行。Android 關閉自動備份，避免備份加密 token 檔。
+## 上線前檢查清單
 
-家庭角色、成員變更與讀取摘要使用固定排序的 per-user transaction locks，資料庫另有 role consistency triggers。家庭建立使用同一個 PoolClient 的 BEGIN／COMMIT／ROLLBACK；虛擬交易持有同一帳號的資料庫鎖後重算資金與持倉，支援多 API instances。
-
-API 啟動及每小時分批清理到期／撤銷 sessions、到期 action tokens 與限流 counters（每類每輪最多 1000）。清理失敗只記安全訊息，下一輪重試；即使尚未清除，驗證仍立即拒絕過期 token。大量累積時需監控積壓與調整維運排程。
-
-公開政策由設定產生；缺少真實營運者、客服、資料地區、API origin 或 PRIVACY_POLICY_REVIEWED=true 時 production 拒絕啟動；政策版本、備份0、最低年齡15與通用說明有內建預設。供應商說明缺少／未確認時 API 可啟動，但外部AI授權與呼叫均阻擋。此旗標代表營運者確認，程式不會自行宣稱法遵完成。
-
-## 臺灣年齡、監護人與資料權利
-
-首次正式註冊提交 `ageDeclaration:{ageBand,policyVersion,accepted:true}`；現行版本為 `tw-service-age-15-in-app-v2`。`under-15` 拒正式帳號、可合成訪客體驗；`15-17` 由家長或法定代理人拿著已登入孩子的裝置，勾選單一同意框並確認；`18-plus` 自行聲明。App 內送出的三個聲明欄位（年滿 18 歲、法定代理人、已閱讀並同意）必須全為 true。這是本人帳號中的聲明紀錄，沒有監護人獨立登入或身分查核，不可稱為身分驗證。家庭角色／摘要分享與第三方 AI 授權仍須分別選擇；孩子可在設定撤回監護人同意。舊政策帳號重聲明時沿用原 age band，不得改成年；更正仍需營運客服查核。
-
-現行流程由孩子本人登入後呼叫 `POST /api/privacy/guardian-consent/in-app`，body 帶當前 policy version 與三個全為 true 的聲明；API 只接受 15–17 歲且年齡政策相符的帳號。transaction 內核准、將 email 清空、method 設為 `in-app`、revision 加一、清除舊 guardian tokens 並重設 `aiConsentRevision`。重複核准冪等，不會重複增加 revision；新增監護人核准不會復活先前的 AI 同意。孩子可以在設定撤回。此設計沒有家長個別登入或外部身分驗證，畫面與政策須清楚表達為聲明。舊 Email API 保留供相容，token 仍受政策版本、revision、到期及一次性限制；Email 控制權與聲明均不證明合法監護人身分。家庭角色、摘要分享與 AI 授權彼此獨立。
-
-待聲明／監護人未核准／撤回後，阻止新的正式寫入與外部 AI；本人仍可登入、讀取／匯出、求助、重試與刪除。匯出只含自己 JSON，不含密碼、session/token、秘密或其他家庭成員明細。所有 onboarding 狀態保留登出、刪除及 help/retry 入口。
-
-iPhone／Android 提醒只在本機排程、不使用 APNs／FCM；通知正文不包含金額、訂閱名稱或帳務，路由 metadata 僅有帳號／本機綁定識別。登出／刪除／帳號切換清除 pending／delivered reminders，立即取消未完成權限結果，舊回覆不能重新開啟舊帳號；Android 非公開 receiver 另核對綁定 token。只在使用者啟用時要求通知權限，不要求 exact-alarm 或電池豁免。別台變動只能在同步後重排。備份與還原的刪除不復活仍是外部驗收條件。
-
-刪除 journal 用於防止舊備份還原後帳號復活，不含 Email、帳務、password／session。限制存取及加密異地保存，保留到所有早於刪除的備份副本銷毀；營運者確認銷毀後才可依保留政策清理。011 前的刪除不會自動補出紀錄；production 備份／隔離還原仍待驗收。
-
-記帳、訂閱建立與虛擬訂單的待確認內容在 HTTP 前保存原請求／冪等鍵，按帳號 ID 隔離；原生使用 Keychain 等系統安全儲存，Web 使用該瀏覽器 storage。登出保留待確認意圖，供同帳號重新登入確認結果；App 內刪除帳號會清除本機該帳號意圖，若清除失敗顯示提示。另保存「撤回 AI 同意尚未確認」的標記。這不包含 session token、模型 key 或自然語言原文；清除裝置資料亦會移除意圖。
-
-## 可選設定的安全界線
-
-寄信未啟用時，在查帳號前就明確回 mail_disabled，避免忘記密碼畫面宣稱已寄出；實際 SMTP 送達失敗仍採 generic accepted 避免帳號探測。無 SMTP 可註冊／登入，不強制 Email ownership；Email 保持未驗證，年齡／監護人與 AI 同意門檻仍維持。現行 15–17 歲監護人聲明走 App 內流程，不要求 SMTP；SMTP 開啟後，新的重設信只寄給已驗證信箱；未驗證／未知信箱仍回相同 accepted，不能依收件能力取得未驗證識別所屬帳號。
-
-供應商說明維護於版本化 `providerPolicies.ts`，附官方來源與查證日期。未確認的說明不放行舊的 AI 授權；使用者須同意目前版本。`reviewed=true` 代表營運者已閱讀並採用公開說明，不代表供應商作出額外保證，也不代替正式營運與上架驗收。
-
-## 使用者自備的 AI 金鑰
-
-| 風險 | 作法 |
-|---|---|
-| 資料庫外洩 | AES-256-GCM 加密，每筆獨立隨機 IV；主金鑰只在 API runtime，不進資料庫 |
-| 把密文搬到別的帳號 | 加密時綁定帳號、供應商與金鑰版本，不符即無法解密 |
-| 從畫面、日誌或匯出看到金鑰 | 回應只有末四碼；日誌遮蔽；匯出不含；App 送出後立即清空輸入框，不寫入裝置 |
-| 被導向惡意網址 | 供應商主機固定在程式，不接受自訂網址 |
-| 未成年人使用 | 只開放已聲明 18 歲以上者，儲存與每次使用都檢查 |
-| 資格改變後金鑰留在伺服器 | 立即停止使用；設定頁仍列出「先前存的金鑰」，本人可移除 |
-| 濫用驗證端點 | 每帳號每分鐘 10 次，另有每日與並行上限 |
-| 主金鑰更換 | 舊值放 `AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`，只供解密並逐筆換新 |
-
-年齡是使用者自行聲明，不是身分驗證。主金鑰遺失時無法還原，使用者需重新填寫。Gemini 的年齡條款限制見[部署說明](deployment.md#3-ai-供應商)。
-
-### 雙語公開說明（2026-10-02）
-
-`/privacy` 及 `/support` 提供繁中／英文與明暗主題；公開政策涵蓋帳號／資格與理財資料用途、可選 SMTP、外部 AI 接收者及傳送欄位、家庭分享、地區／保存、帳號刪除與最小 journal、裝置儲存／提醒、來源 IP／平台紀錄、不提供資料的影響及當事人權利（查詢或閱覽、製給複製本、補充或更正、停止蒐集處理利用、刪除）。新增或移除保存欄位、AI 傳送欄位或處理者時，要同步修改 `backend/src/http/public-page-content.ts` 的兩種語言。動態營運者、信箱、地區與供應商說明必須 HTML escape；帳號一次性 token 保留在 URL fragment、透過 POST 使用並清除網址，語言切換不得把 token 放入 query。政策未 reviewed 維持 503。內建的供應商說明在英文頁顯示對應譯文；營運者自訂的條款維持原文，不捏造訓練／保存或上游承諾；公開文字不能取代真實法律與平台設定驗收。
-
-## Client 停止分享與發布檢查（2026-10-02）
-
-孩子加入前以確認畫面選擇家庭摘要分享；邀請碼與 App 內監護人聲明都不驗證監護人身分，也不取代年齡資格或 AI 授權。離開家庭及停用邀請是減少分享的操作，Client 不再以 `canWrite=false` 阻擋，後端仍驗證 session、角色及家長不可留下無主家庭。新增或更新邀請、加入家庭仍需服務資格。退出後不刪個人帳號、流水或監護人／AI 設定。
-
-發布腳本只 GET 公開 health、service-policy、雙語 privacy／support；不傳 session／帳號／財務資料，不寄信或呼叫 AI。它要求現行 15+ 政策、`guardianConsentMethod=in-app`、註冊開啟，以及 mail／Email 驗證能力彼此一致；disabled mail 加 `emailVerificationRequired=false` 合法。檢查無法證明監護人法定身分、客服收信、SMTP 真實送達或完整法遵；人工驗收仍必要。
+- [ ] 平台帳號與 GitHub 組織都啟用 MFA；GitHub App 只授權本 repository。
+- [ ] 資料庫不公開，API 用私有網址連線，並使用獨立的強密碼。
+- [ ] 全站 HTTPS；`ALLOWED_ORIGINS` 不含 `*`。
+- [ ] 所有秘密只在 runtime；截圖與紀錄前先遮蔽。曾貼在聊天、截圖或日誌的金鑰已更換。
+- [ ] `AI_CREDENTIAL_ENCRYPTION_KEY` 已產生，並依 [部署說明](deployment.md) 受控保存；遺失無法解密使用者金鑰。
+- [ ] 在非正式環境讀過 `/privacy` 與 `/support` 兩種語言後，才在正式環境設 `PRIVACY_POLICY_REVIEWED=true`。
+- [ ] 核對各 AI 供應商的處理地區、次級處理者與刪除方式，與公開說明一致。
+- [ ] 決定 Gemini 是否啟用（見 [部署說明](deployment.md)）。
+- [ ] 來源 IP 設定已用兩個不同網路實測，偽造標頭被覆寫。
+- [ ] `npm audit` 無高風險弱點；CI 通過。
+- [ ] 合成帳號走完註冊、年齡聲明、記帳、重新部署後仍在、匯出與刪除。
+- [ ] 日誌抽查沒有 token、密碼、金鑰、記帳原文或連線字串。
+- [ ] 決定是否啟用資料庫備份；啟用後做過隔離還原與刪除對帳。
+- [ ] 客服信箱有人定期收信。
