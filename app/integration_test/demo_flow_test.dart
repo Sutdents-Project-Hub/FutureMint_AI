@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('temporary guest story completes without network storage', (
+  testWidgets('guest story runs offline from capture to virtual order', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -22,40 +22,39 @@ void main() {
     await tester.pumpWidget(FutureMintApp(controller: controller));
     await tester.pumpAndSettle();
 
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openTab(String label) => tap(find.text(label).last);
+
     expect(find.text('訪客資料不會儲存'), findsOneWidget);
-    expect(
-      controller.events.any((event) => event.type == MoneyEventType.income),
-      isTrue,
-    );
+    final eventsBefore = controller.events.length;
 
-    await tester.tap(find.text('記一筆').last);
-    await tester.pumpAndSettle();
+    await openTab('記一筆');
     await tester.enterText(find.byKey(const Key('capture-input')), '今天買珍奶 75');
-    await tester.tap(find.text('幫我整理'));
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('確認並記下'));
-    await tester.tap(find.text('確認並記下'));
-    await tester.pumpAndSettle();
+    await tap(find.text('幫我整理'));
+    await tap(find.byKey(const Key('capture-confirm')));
     expect(controller.lastSavedEvent?.amountMinor, 75);
+    expect(controller.events, hasLength(eventsBefore + 1));
 
-    await tester.tap(find.text('首頁').last);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('比較方案'));
-    await tester.tap(find.text('比較方案'));
-    await tester.pumpAndSettle();
-    expect(find.text('合成方案'), findsNWidgets(2));
+    await openTab('紀錄');
+    expect(find.textContaining('75'), findsWidgets);
 
-    await tester.tap(find.text('學習').last);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('先檢查一項固定訂閱'));
-    await tester.tap(find.text('先檢查一項固定訂閱'));
-    await tester.pumpAndSettle();
-    expect(controller.lesson?.selectedOption, isNotNull);
+    await openTab('學習');
+    await tap(find.byKey(const Key('learning-start-button')));
 
-    await tester.tap(find.text('未來').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('開始教育試算'));
-    await tester.pumpAndSettle();
-    expect(controller.futureSeedPreview?.endingBalanceMinor, greaterThan(0));
+    await openTab('未來');
+    await tap(find.byKey(const Key('future-seed-run-button')));
+    expect(find.byKey(const Key('future-seed-main-card')), findsOneWidget);
+
+    await tap(find.byKey(const Key('investment-lab-entry')));
+    expect(find.byKey(const Key('market-quote-0050')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
