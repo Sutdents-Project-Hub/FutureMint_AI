@@ -291,7 +291,7 @@ class SettingsScreen extends StatelessWidget {
                       '資料集：https://data.gov.tw/dataset/11549\n'
                       '授權條款：https://data.gov.tw/license\n\n'
                       '本 App 選取部分標的並計算虛擬練習結果，未獲資料提供機關背書。'
-                      '備援快照與訪客合成資料均依畫面標示，不代表即時行情。',
+                      '無法取得最新資料時改用固定的教學行情，訪客使用模擬資料，畫面都會標示，不代表即時行情。',
                     ),
                   ),
                   actions: [

@@ -153,6 +153,6 @@ export const simulateInvestmentScenarios = (
     ),
     assumptionVersion: "education-scenarios-2026-07-v1",
     disclaimer:
-      "三條曲線使用版本化合成報酬路徑，僅供理解時間、紀律與風險；不是即時行情、投資建議或報酬保證。",
+      "三條曲線使用固定的模擬報酬，僅供理解時間、紀律與風險；不是即時行情、投資建議或報酬保證。",
   };
 };

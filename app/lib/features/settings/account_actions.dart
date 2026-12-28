@@ -94,7 +94,7 @@ Future<void> deleteAccountDialog(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    '此操作會立即刪除 FutureMint 目前資料庫中的帳號、預算、紀錄、課程、虛擬投資與家庭關聯，之後無法由 App 復原。正式服務仍須另行公布備份與第三方服務的保留、刪除期限。',
+                    '此操作會立即刪除 FutureMint 目前資料庫中的帳號、預算、紀錄、課程、虛擬投資與家庭關聯，之後無法由 App 復原。AI 服務等第三方的保留期限，請見隱私權政策。',
                   ),
                   const SizedBox(height: FutureMintTokens.space3),
                   TextField(

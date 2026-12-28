@@ -221,10 +221,9 @@ void main() {
     expect(find.text('合成政策測試資料'), findsOneWidget);
     expect(find.textContaining('test recipient'), findsOneWidget);
     expect(
-      find.textContaining('請求模型：synthetic-requested-model'),
+      find.textContaining('使用模型：synthetic-requested-model'),
       findsOneWidget,
     );
-    expect(find.textContaining('模型 ID 不代表已驗證上游模型權重'), findsOneWidget);
     expect(find.textContaining('請勿輸入帳號、聯絡方式'), findsOneWidget);
     expect(find.text('同意並啟用'), findsOneWidget);
     expect(find.text('暫不啟用'), findsOneWidget);
@@ -242,6 +241,6 @@ void main() {
     );
     expect(find.textContaining('家庭關聯'), findsWidgets);
     expect(find.textContaining('目前資料庫'), findsOneWidget);
-    expect(find.textContaining('備份與第三方服務'), findsOneWidget);
+    expect(find.textContaining('請見隱私權政策'), findsOneWidget);
   });
 }

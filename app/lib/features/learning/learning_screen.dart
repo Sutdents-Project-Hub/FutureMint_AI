@@ -137,7 +137,7 @@ class _TodayLessonCardState extends State<_TodayLessonCard> {
   String _sourceLabel(Lesson lesson) {
     if (lesson.source.isAi) return 'AI 選題 · 教學資料庫';
     if (lesson.source == CaptureSource.manual) return '精選教材';
-    return '離線示範內容';
+    return '範例教材';
   }
 
   String _oneLineTakeaway(String concept) {

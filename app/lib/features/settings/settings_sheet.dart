@@ -11,7 +11,7 @@ Future<void> showAiConsentDisclosure(BuildContext context) => showDialog<void>(
     child: Consumer<AppController>(
       builder: (dialogContext, controller, _) => AlertDialog(
         key: const Key('ai-consent-disclosure'),
-        title: const Text('啟用 AI 前的資料說明'),
+        title: Text(controller.isAiEnabled ? 'AI 資料用途' : '啟用 AI 前的資料說明'),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
         contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -33,13 +33,8 @@ Future<void> showAiConsentDisclosure(BuildContext context) => showDialog<void>(
                       ),
                     ] else
                       const Text('等待供應商資料載入。'),
-                    if (controller.activePolicy?.model != null) ...[
-                      Text('請求模型：${controller.activePolicy!.model}。'),
-                      Text(
-                        '模型 ID 不代表已驗證上游模型權重。',
-                        style: Theme.of(dialogContext).textTheme.bodySmall,
-                      ),
-                    ],
+                    if (controller.activePolicy?.model != null)
+                      Text('使用模型：${controller.activePolicy!.model}。'),
                   ],
                 ),
                 const SizedBox(height: FutureMintTokens.space5),
