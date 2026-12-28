@@ -82,7 +82,10 @@ class SubscriptionCollection {
 }
 
 abstract interface class LaunchRepository {
-  Future<MoneyEventPage> listMoneyEventPage({String? cursor});
+  Future<MoneyEventPage> listMoneyEventPage({
+    String? cursor,
+    MoneyEventType? type,
+  });
   Future<SubscriptionCollection> getSubscriptions();
   Future<void> createSubscription(
     SubscriptionInput input, {

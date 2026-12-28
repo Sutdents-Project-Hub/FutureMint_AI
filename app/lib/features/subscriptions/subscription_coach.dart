@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/launch_models.dart' hide dateOnly;
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
+import '../../shared/amount_input.dart';
+import '../../shared/app_page.dart';
+import '../../shared/category_style.dart';
+import '../../shared/date_text.dart' show daysUntil;
 import '../../shared/money_text.dart';
 import '../../state/app_controller.dart';
+import 'plan_calculator.dart';
 import 'subscription_editor.dart';
 
 class SubscriptionCoachScreen extends StatelessWidget {
@@ -15,241 +20,372 @@ class SubscriptionCoachScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
-    final comparison = controller.subscriptionComparison;
-    final gutter = FutureMintTokens.pageGutter(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        FutureMintTokens.space4,
-        gutter,
-        FutureMintTokens.space7,
-      ),
-      child: ResponsivePageCanvas(
-        compactMaxWidth: FutureMintTokens.contentReading,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => context.go('/'),
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('回首頁'),
+    final collection = controller.subscriptions;
+    final active = collection.items.where((item) => item.active).toList()
+      ..sort((a, b) => a.nextBillingDate.compareTo(b.nextBillingDate));
+    final candidates = collection.legacyCandidates;
+    const gap = SizedBox(height: FutureMintTokens.cardGap);
+    const section = SizedBox(height: FutureMintTokens.sectionGap);
+    final canAdd = controller.canWrite;
+
+    return AppPage(
+      title: '訂閱',
+      maxWidth: FutureMintTokens.contentReading,
+      bottomAction: canAdd
+          ? FilledButton(
+              key: const Key('add-subscription'),
+              onPressed: controller.busy
+                  ? null
+                  : () => showSubscriptionEditor(context, controller),
+              child: const Text('新增訂閱'),
+            )
+          : null,
+      children: [
+        if (!canAdd) ...[
+          const NoticeCard(
+            tone: NoticeTone.warning,
+            title: '目前是唯讀模式',
+            message: '可以查看並停止追蹤，不能新增或修改。',
+          ),
+          gap,
+        ],
+        if (controller.hasPendingSubscription) ...[
+          NoticeCard(
+            tone: NoticeTone.warning,
+            title: '上一筆訂閱還沒確認',
+            message: '重試會使用原資料，不會重複建立。',
+            actionLabel: '重試',
+            onAction: controller.busy
+                ? null
+                : controller.retryPendingSubscription,
+          ),
+          gap,
+        ],
+        _SummaryCard(active: active),
+        gap,
+        if (active.isEmpty)
+          const SoftCard(
+            borderWidth: 1,
+            child: EmptyState(
+              title: '還沒有追蹤中的訂閱',
+              message: '加入後會算出每月支出，續訂前提醒你。',
+            ),
+          )
+        else
+          GroupedList(
+            title: '追蹤中',
+            dividerIndent:
+                FutureMintTokens.space4 + 44 + FutureMintTokens.space3,
+            children: [
+              for (final item in active)
+                _SubscriptionRow(item: item, controller: controller),
+            ],
+          ),
+        if (candidates.isNotEmpty) ...[
+          gap,
+          GroupedList(
+            title: '從紀錄發現',
+            footer: '這些付款看起來像訂閱。加入後會追蹤續訂，歷史付款會保留。',
+            dividerIndent:
+                FutureMintTokens.space4 + 44 + FutureMintTokens.space3,
+            children: [
+              for (final payment in candidates)
+                _CandidateRow(payment: payment, controller: controller),
+            ],
+          ),
+        ],
+        if (controller.reminders?.supported == true) ...[
+          section,
+          _ReminderCard(controller: controller),
+        ],
+        section,
+        _PlanTrialCard(subscriptions: active),
+      ],
+    );
+  }
+}
+
+String _cycleLabel(BillingCycle cycle) =>
+    cycle == BillingCycle.yearly ? '每年' : '每月';
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.active});
+  final List<ActiveSubscription> active;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final monthly = active.fold<int>(
+      0,
+      (sum, item) => sum + item.monthlyCommitmentMinor,
+    );
+    final yearly = active.fold<int>(
+      0,
+      (sum, item) => sum + yearlyCostMinor(item.amountMinor, item.billingCycle),
+    );
+    Widget cell(String label, Widget value) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+        value,
+      ],
+    );
+    final yearlyCell = cell(
+      '一年約',
+      MoneyText(yearly, style: theme.textTheme.titleMedium),
+    );
+    final countCell = cell(
+      '追蹤中',
+      Text('${active.length} 項', style: theme.textTheme.titleMedium),
+    );
+    final stacked = FutureMintTokens.largeText(context);
+    return SoftCard(
+      key: const Key('subscription-summary'),
+      borderWidth: 1,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: cell(
+                  '每月固定支出',
+                  MoneyText(monthly, style: theme.textTheme.headlineMedium),
+                ),
               ),
-            ),
+              if (!stacked) ...[
+                const SizedBox(width: FutureMintTokens.space3),
+                Image.asset(
+                  'assets/images/clipboard_teal.webp',
+                  width: 64,
+                  height: 64,
+                  excludeFromSemantics: true,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: FutureMintTokens.space3),
+          const Divider(),
+          const SizedBox(height: FutureMintTokens.space3),
+          if (stacked) ...[
+            yearlyCell,
             const SizedBox(height: FutureMintTokens.space2),
-            const PageHeading(
-              kicker: '訂閱教練',
-              title: '訂閱不是只能留或退',
-              description: '先換算每月真正負擔，再確認資格與使用方式。',
-              accent: FutureMintTokens.skyInk,
+            countCell,
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: yearlyCell),
+                Expanded(child: countCell),
+              ],
             ),
-            const SizedBox(height: FutureMintTokens.space5),
-            SoftCard(
+        ],
+      ),
+    );
+  }
+}
+
+enum _SubscriptionAction { edit, stop }
+
+class _SubscriptionRow extends StatelessWidget {
+  const _SubscriptionRow({required this.item, required this.controller});
+  final ActiveSubscription item;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final next = item.nextBillingDate;
+    final days = daysUntil(next, DateTime.now());
+    final dayText = days < 0
+        ? '已過 ${-days} 天'
+        : days == 0
+        ? '今天'
+        : '還有 $days 天';
+    final stacked = FutureMintTokens.largeText(context);
+    final canEdit = controller.canWrite && !controller.busy;
+    final amount = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MoneyText(item.amountMinor, style: theme.textTheme.titleMedium),
+        Text(dayText, style: theme.textTheme.bodySmall),
+      ],
+    );
+    return InkWell(
+      onTap: canEdit
+          ? () =>
+                showSubscriptionEditor(context, controller, subscription: item)
+          : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            FutureMintTokens.space4,
+            FutureMintTokens.space2,
+            FutureMintTokens.space1,
+            FutureMintTokens.space2,
+          ),
+          child: Row(
+            children: [
+              IconTile(
+                icon: Icons.autorenew_rounded,
+                color: categoryColor(MoneyCategory.subscription),
+              ),
+              const SizedBox(width: FutureMintTokens.space3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      item.name,
+                      maxLines: stacked ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      '${_cycleLabel(item.billingCycle)} · ${next.month}/${next.day} 續訂',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (stacked) amount,
+                  ],
+                ),
+              ),
+              if (!stacked) ...[
+                const SizedBox(width: FutureMintTokens.space2),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .36,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: amount,
+                  ),
+                ),
+              ],
+              PopupMenuButton<_SubscriptionAction>(
+                tooltip: '訂閱操作：${item.name}',
+                icon: const Icon(Icons.more_vert_rounded),
+                enabled: !controller.busy,
+                onSelected: (action) => switch (action) {
+                  _SubscriptionAction.edit => showSubscriptionEditor(
+                    context,
+                    controller,
+                    subscription: item,
+                  ),
+                  _SubscriptionAction.stop => _confirmStop(
+                    context,
+                    controller,
+                    item,
+                  ),
+                },
+                itemBuilder: (context) => [
+                  if (controller.canWrite)
+                    const PopupMenuItem(
+                      value: _SubscriptionAction.edit,
+                      child: ListTile(
+                        leading: Icon(Icons.edit_outlined),
+                        title: Text('編輯'),
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: _SubscriptionAction.stop,
+                    child: ListTile(
+                      leading: Icon(Icons.pause_circle_outline),
+                      title: Text('停止追蹤'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _confirmStop(
+  BuildContext context,
+  AppController controller,
+  ActiveSubscription item,
+) async {
+  final confirm = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      scrollable: true,
+      title: Text('停止追蹤「${item.name}」？'),
+      content: const Text('既有付款會保留，之後不再提醒，也不計入每月固定支出。這不會取消你在服務商那邊的訂閱。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('停止追蹤'),
+        ),
+      ],
+    ),
+  );
+  if (confirm == true) await controller.deactivateSubscription(item.id);
+}
+
+class _CandidateRow extends StatelessWidget {
+  const _CandidateRow({required this.payment, required this.controller});
+  final MoneyEvent payment;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = payment.merchant ?? '未命名訂閱付款';
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          FutureMintTokens.space4,
+          FutureMintTokens.space2,
+          FutureMintTokens.space2,
+          FutureMintTokens.space2,
+        ),
+        child: Row(
+          children: [
+            IconTile(
+              icon: Icons.history_rounded,
+              color: categoryColor(MoneyCategory.other),
+            ),
+            const SizedBox(width: FutureMintTokens.space3),
+            Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '目前每月訂閱承諾：${controller.subscriptions.monthlyCommitmentMinor} 元',
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
                   ),
-                  const Text('實際付款另列於收支紀錄，避免重複扣除。'),
-                  const SizedBox(height: 12),
-                  if (controller.hasPendingSubscription) ...[
-                    const Text('上一筆訂閱尚待確認。重試會使用原資料，避免重複建立。'),
-                    FilledButton(
-                      onPressed: controller.busy
-                          ? null
-                          : controller.retryPendingSubscription,
-                      child: const Text('重試原訂閱'),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: controller.busy
-                        ? null
-                        : () => showSubscriptionEditor(context, controller),
-                    icon: const Icon(Icons.add),
-                    label: const Text('新增訂閱'),
+                  Text(
+                    '已付 ${formatTwd(payment.effectiveAmountMinor)}',
+                    style: theme.textTheme.bodySmall,
                   ),
-                  for (final item in controller.subscriptions.items.where(
-                    (s) => s.active,
-                  ))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(item.name),
-                      subtitle: Text(
-                        '${item.amountMinor} 元／${item.billingCycle == BillingCycle.yearly ? '年' : '月'}；下次 ${item.nextBillingDate.toIso8601String().split('T').first}',
-                      ),
-                      onTap: controller.busy
-                          ? null
-                          : () => showSubscriptionEditor(
-                              context,
-                              controller,
-                              subscription: item,
-                            ),
-                      trailing: IconButton(
-                        tooltip: '停用訂閱追蹤',
-                        icon: const Icon(Icons.pause_circle_outline),
-                        onPressed: controller.busy
-                            ? null
-                            : () async {
-                                final confirm = await showDialog<bool>(
-                                  context: context,
-                                  builder: (dialog) => AlertDialog(
-                                    title: const Text('停用訂閱追蹤？'),
-                                    content: const Text(
-                                      '既有付款會保留；未來提醒與每月承諾將停止。這不會取消服務供應商的訂閱。',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialog, false),
-                                        child: const Text('取消'),
-                                      ),
-                                      FilledButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialog, true),
-                                        child: const Text('停用'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (confirm == true) {
-                                  await controller.deactivateSubscription(
-                                    item.id,
-                                  );
-                                }
-                              },
-                      ),
-                    ),
-                  if (controller.subscriptions.legacyCandidates.isNotEmpty) ...[
-                    const Divider(),
-                    const Text('舊訂閱付款：如仍持續使用，可明確建立追蹤；歷史付款保留。'),
-                    for (final payment
-                        in controller.subscriptions.legacyCandidates)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(payment.merchant ?? '未命名訂閱付款'),
-                        subtitle: Text(
-                          '${payment.effectiveAmountMinor} 元（已發生）',
-                        ),
-                        trailing: TextButton(
-                          onPressed: controller.busy
-                              ? null
-                              : () => showSubscriptionEditor(
-                                  context,
-                                  controller,
-                                  legacy: payment,
-                                ),
-                          child: const Text('採用為訂閱'),
-                        ),
-                      ),
-                  ],
-                  if (controller.errorMessage != null)
-                    Text(controller.errorMessage!),
                 ],
               ),
             ),
-            const SizedBox(height: FutureMintTokens.space4),
-            if (comparison == null)
-              const SoftCard(
-                color: FutureMintTokens.skySoft,
-                child: Text('目前沒有可比較的訂閱情境。'),
-              )
-            else ...[
-              Container(
-                key: const Key('subscription-current-card'),
-                padding: FutureMintTokens.cardPadding(context),
-                decoration: BoxDecoration(
-                  color: FutureMintTokens.isDark(context)
-                      ? FutureMintTokens.darkSurface
-                      : FutureMintTokens.ink,
-                  borderRadius: BorderRadius.circular(
-                    FutureMintTokens.radiusLarge,
-                  ),
-                  border: Border.all(
-                    color: FutureMintTokens.isDark(context)
-                        ? FutureMintTokens.neonPurple.withValues(alpha: .35)
-                        : Colors.transparent,
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    if (FutureMintTokens.isDark(context))
-                      BoxShadow(
-                        color: FutureMintTokens.neonPurple.withValues(
-                          alpha: .16,
-                        ),
-                        blurRadius: 28,
-                        offset: const Offset(0, 8),
-                      ),
-                  ],
-                ),
-                child: DefaultTextStyle.merge(
-                  style: const TextStyle(color: FutureMintTokens.paper),
-                  child: Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 26,
-                        backgroundColor: FutureMintTokens.pink,
-                        foregroundColor: FutureMintTokens.ink,
-                        child: Icon(Icons.movie_outlined),
-                      ),
-                      const SizedBox(width: FutureMintTokens.space4),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '目前：${comparison.currentName}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: FutureMintTokens.space1),
-                            MoneyText(
-                              comparison.currentMonthlyCostMinor,
-                              style: Theme.of(context).textTheme.headlineMedium
-                                  ?.copyWith(
-                                    color: FutureMintTokens.paper,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                            ),
-                            Text(
-                              '每月等效成本',
-                              style: TextStyle(
-                                color: FutureMintTokens.paper.withValues(
-                                  alpha: .78,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: FutureMintTokens.space5),
-              for (final entry in comparison.options.indexed) ...[
-                _OptionCard(option: entry.$2, index: entry.$1),
-                const SizedBox(height: FutureMintTokens.space4),
-              ],
-              SoftCard(
-                padding: const EdgeInsets.all(FutureMintTokens.space4),
-                radius: 16,
-                borderWidth: 1,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? FutureMintTokens.darkSurfaceRaised
-                    : FutureMintTokens.coralSoft,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.info_outline_rounded),
-                    const SizedBox(width: FutureMintTokens.space3),
-                    Expanded(child: Text(comparison.disclaimer)),
-                  ],
-                ),
-              ),
-            ],
+            TextButton(
+              onPressed: controller.busy || !controller.canWrite
+                  ? null
+                  : () => showSubscriptionEditor(
+                      context,
+                      controller,
+                      legacy: payment,
+                    ),
+              child: const Text('加入追蹤'),
+            ),
           ],
         ),
       ),
@@ -257,96 +393,181 @@ class SubscriptionCoachScreen extends StatelessWidget {
   }
 }
 
-class _OptionCard extends StatelessWidget {
-  const _OptionCard({required this.option, required this.index});
-
-  final SubscriptionOption option;
-  final int index;
+class _ReminderCard extends StatelessWidget {
+  const _ReminderCard({required this.controller});
+  final AppController controller;
 
   @override
   Widget build(BuildContext context) {
-    final accent = index.isEven
-        ? FutureMintTokens.sky
-        : FutureMintTokens.lavender;
-    final savings = option.monthlySavingsMinor;
-    final savingsColor = savings == null
-        ? null
-        : savings > 0
-        ? FutureMintTokens.positiveInk(context)
-        : FutureMintTokens.dangerInk(context);
-    return SoftCard(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? FutureMintTokens.darkSurfaceRaised
-          : FutureMintTokens.paper,
-      borderWidth: 1,
+    final reminders = controller.reminders!;
+    final theme = Theme.of(context);
+    return SectionCard(
+      title: '續訂提醒',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
+          SwitchListTile(
+            key: const Key('subscription-reminder-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('續訂前一天通知我'),
+            subtitle: const Text('早上 9:00（台灣時間）通知，內容不含名稱或金額。實際送達受系統設定與省電限制影響。'),
+            value: reminders.enabled,
+            onChanged: controller.busy ? null : controller.setRemindersEnabled,
+          ),
+          if (reminders.permission == 'denied') ...[
+            const SizedBox(height: FutureMintTokens.space2),
+            Column(
+              key: const Key('subscription-reminder-permission'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '通知權限已關閉。請在系統設定允許 FutureMint AI 通知，回到 App 後再開啟提醒；App 內仍看得到提醒。',
+                  style: theme.textTheme.bodySmall,
                 ),
-                child: const SizedBox.square(dimension: 12),
-              ),
-              const SizedBox(width: FutureMintTokens.space3),
-              Expanded(
-                child: Text(
-                  option.name,
-                  style: Theme.of(context).textTheme.titleLarge,
+                TextButton.icon(
+                  key: const Key('subscription-reminder-settings'),
+                  onPressed: controller.busy
+                      ? null
+                      : controller.openReminderSettings,
+                  icon: const Icon(Icons.settings_outlined),
+                  label: const Text('開啟通知設定'),
                 ),
-              ),
-              const SizedBox(width: FutureMintTokens.space2),
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Text(option.sourceType == 'synthetic' ? '合成方案' : '已知來源'),
-              ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Typed-in plan trial. Nothing here calls the API or names a real plan: the
+/// user supplies the price, and integer math shows the difference.
+class _PlanTrialCard extends StatefulWidget {
+  const _PlanTrialCard({required this.subscriptions});
+  final List<ActiveSubscription> subscriptions;
+
+  @override
+  State<_PlanTrialCard> createState() => _PlanTrialCardState();
+}
+
+class _PlanTrialCardState extends State<_PlanTrialCard> {
+  final _price = TextEditingController();
+  String? _selectedId;
+  BillingCycle _cycle = BillingCycle.monthly;
+  int _people = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _price.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _price.dispose();
+    super.dispose();
+  }
+
+  ActiveSubscription? get _current {
+    for (final item in widget.subscriptions) {
+      if (item.id == _selectedId) return item;
+    }
+    return widget.subscriptions.firstOrNull;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final current = _current;
+    if (current == null) {
+      return SectionCard(
+        title: '換方案試算',
+        child: Text(
+          '先新增一項訂閱，就能試算換方案後差多少。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final text = _price.text.trim();
+    final price = parseTwd(text);
+    final comparison = price == null
+        ? null
+        : comparePlan(
+            currentAmountMinor: current.amountMinor,
+            currentCycle: current.billingCycle,
+            newPriceMinor: price,
+            newCycle: _cycle,
+            people: _people,
+          );
+    return SectionCard(
+      key: const Key('plan-trial'),
+      title: '換方案試算',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            key: ValueKey('plan-subscription-${current.id}'),
+            initialValue: current.id,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '要比較的訂閱'),
+            items: [
+              for (final item in widget.subscriptions)
+                DropdownMenuItem(
+                  value: item.id,
+                  child: Text(item.name, overflow: TextOverflow.ellipsis),
+                ),
             ],
+            onChanged: (value) => setState(() => _selectedId = value),
           ),
           const SizedBox(height: FutureMintTokens.space4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _Metric(
-                  label: '你的每月負擔',
-                  value: formatTwd(option.userMonthlyCostMinor),
-                ),
-              ),
-              const SizedBox(width: FutureMintTokens.space3),
-              Expanded(
-                child: _Metric(
-                  label: savings == null
-                      ? '方案差額'
-                      : savings > 0
-                      ? '每月可能少花'
-                      : '每月可能多花',
-                  value: savings == null
-                      ? '資格不符，不比較'
-                      : formatTwd(savings.abs()),
-                  color: savingsColor,
-                ),
-              ),
-            ],
+          TextField(
+            key: const Key('plan-price'),
+            controller: _price,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: '新方案的價格（元）',
+              errorText: text.isNotEmpty && price == null
+                  ? '請輸入 0 到 1 億之間的整數。'
+                  : null,
+            ),
           ),
           const SizedBox(height: FutureMintTokens.space4),
-          const Divider(height: 1),
+          SegmentedButton<BillingCycle>(
+            segments: const [
+              ButtonSegment(value: BillingCycle.monthly, label: Text('月繳')),
+              ButtonSegment(value: BillingCycle.yearly, label: Text('年繳')),
+            ],
+            selected: {_cycle},
+            onSelectionChanged: (value) => setState(() => _cycle = value.first),
+          ),
+          const SizedBox(height: FutureMintTokens.space4),
+          DropdownButtonFormField<int>(
+            key: const Key('plan-people'),
+            initialValue: _people,
+            decoration: const InputDecoration(labelText: '幾個人分攤'),
+            items: [
+              for (var n = minPlanPeople; n <= maxPlanPeople; n++)
+                DropdownMenuItem(value: n, child: Text('$n 人')),
+            ],
+            onChanged: (value) => setState(() => _people = value ?? 1),
+          ),
+          const SizedBox(height: FutureMintTokens.space4),
+          if (comparison == null)
+            Text(
+              '輸入新方案的價格，就會算出每月和一年差多少。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            _TrialResult(current: current, comparison: comparison),
           const SizedBox(height: FutureMintTokens.space3),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                option.eligible
-                    ? Icons.verified_outlined
-                    : Icons.warning_amber_rounded,
-                size: 20,
-              ),
-              const SizedBox(width: FutureMintTokens.space2),
-              Expanded(child: Text(option.eligibilityMessage)),
-            ],
+          Text(
+            '數字都由你輸入，只是試算，不是真實方案、報價或購買建議。',
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ),
@@ -354,30 +575,49 @@ class _OptionCard extends StatelessWidget {
   }
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value, this.color});
-
-  final String label;
-  final String value;
-  final Color? color;
+class _TrialResult extends StatelessWidget {
+  const _TrialResult({required this.current, required this.comparison});
+  final ActiveSubscription current;
+  final PlanComparison comparison;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+  Widget build(BuildContext context) {
+    final monthly = comparison.monthlyDifferenceMinor;
+    final yearly = comparison.yearlyDifferenceMinor;
+    final (tone, title, icon) = switch (comparison.verdict) {
+      PlanVerdict.cheaper => (
+        NoticeTone.success,
+        '每月少 ${formatTwd(monthly.abs())}',
+        Icons.trending_down_rounded,
       ),
-      const SizedBox(height: FutureMintTokens.space1),
-      Text(
-        value,
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w800,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      PlanVerdict.pricier => (
+        NoticeTone.warning,
+        '每月多 ${formatTwd(monthly.abs())}',
+        Icons.trending_up_rounded,
       ),
-    ],
-  );
+      PlanVerdict.same => (NoticeTone.info, '費用差不多', Icons.drag_handle_rounded),
+    };
+    final yearText = switch (comparison.verdict) {
+      PlanVerdict.cheaper => '一年少 ${formatTwd(yearly.abs())}',
+      PlanVerdict.pricier => '一年多 ${formatTwd(yearly.abs())}',
+      PlanVerdict.same => '一年一樣',
+    };
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Column(
+        key: const Key('plan-trial-result'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NoticeCard(
+            tone: tone,
+            icon: icon,
+            title: title,
+            message:
+                '$yearText。目前每月約 ${formatTwd(comparison.currentMonthlyMinor)}，新方案每月約 ${formatTwd(comparison.newMonthlyMinor)}。',
+          ),
+        ],
+      ),
+    );
+  }
 }

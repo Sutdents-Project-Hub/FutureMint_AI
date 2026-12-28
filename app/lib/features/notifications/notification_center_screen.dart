@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/app_router.dart';
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
+import '../../shared/app_page.dart';
 import '../../shared/money_text.dart';
 import '../../state/app_controller.dart';
 
@@ -16,164 +17,135 @@ class NotificationCenterScreen extends StatelessWidget {
     final notices =
         context.watch<AppController>().insights?.notices ??
         const <InsightNotice>[];
-    final gutter = FutureMintTokens.pageGutter(context);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        FutureMintTokens.space5,
-        gutter,
-        FutureMintTokens.space7,
-      ),
+    return AppPage(
+      title: '提醒',
+      maxWidth: FutureMintTokens.contentReading,
       children: [
-        ResponsivePageCanvas(
-          compactMaxWidth: FutureMintTokens.contentReading,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        if (notices.isEmpty)
+          const SoftCard(
+            key: Key('notifications-empty'),
+            borderWidth: 1,
+            child: EmptyState(
+              image: 'assets/images/mascot_peek_purple_level.webp',
+              title: '目前沒有提醒',
+              message: '有需要留意的地方，會出現在這裡。',
+            ),
+          )
+        else
+          GroupedList(
+            footer: '提醒只是請你檢查一下，不代表一定要改。',
+            dividerIndent:
+                FutureMintTokens.space4 + 44 + FutureMintTokens.space3,
             children: [
-              const PageHeading(
-                kicker: '圖形化提醒',
-                title: '需要注意的，不只是一串數字',
-                description: '提醒來自已確認的紀錄；訂閱提醒是檢查邀請，不代表一定浪費。',
-                accent: FutureMintTokens.coralInk,
-              ),
-              const SizedBox(height: FutureMintTokens.space5),
-              if (notices.isEmpty)
-                const SoftCard(
-                  child: Row(
-                    children: [
-                      Icon(Icons.notifications_none_rounded),
-                      SizedBox(width: FutureMintTokens.space3),
-                      Expanded(child: Text('目前沒有需要處理的提醒。')),
-                    ],
-                  ),
-                )
-              else
-                for (final notice in notices)
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: FutureMintTokens.space3,
-                    ),
-                    child: _NoticeCard(notice: notice),
-                  ),
+              for (final notice in notices) _NoticeRow(notice: notice),
             ],
           ),
-        ),
       ],
     );
   }
 }
 
-class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({required this.notice});
+/// Severity shown as an icon and a word, never colour alone.
+({String label, IconData icon, Color color}) _levelStyle(
+  BuildContext context,
+  InsightLevel level,
+) => switch (level) {
+  InsightLevel.attention => (
+    label: '需要留意',
+    icon: Icons.priority_high_rounded,
+    color: FutureMintTokens.isDark(context)
+        ? FutureMintTokens.sun
+        : FutureMintTokens.amber,
+  ),
+  InsightLevel.positive => (
+    label: '做得好',
+    icon: Icons.check_circle_outline_rounded,
+    color: FutureMintTokens.positiveInk(context),
+  ),
+  InsightLevel.info => (
+    label: '小提醒',
+    icon: Icons.info_outline_rounded,
+    color: FutureMintTokens.accentInk(context, FutureMintTokens.skyInk),
+  ),
+};
 
+class _NoticeRow extends StatelessWidget {
+  const _NoticeRow({required this.notice});
   final InsightNotice notice;
 
   @override
   Widget build(BuildContext context) {
-    final dark = FutureMintTokens.isDark(context);
-    final (surface, accent) = switch (notice.level) {
-      InsightLevel.attention => (
-        FutureMintTokens.sunSoft,
-        FutureMintTokens.sun,
-      ),
-      InsightLevel.positive => (
-        FutureMintTokens.mintSoft,
-        FutureMintTokens.lavender,
-      ),
-      InsightLevel.info => (FutureMintTokens.skySoft, FutureMintTokens.sky),
+    final theme = Theme.of(context);
+    final level = _levelStyle(context, notice.level);
+    final stacked = FutureMintTokens.largeText(context);
+    final tileColor = switch (notice.level) {
+      InsightLevel.attention => FutureMintTokens.orange,
+      InsightLevel.positive => FutureMintTokens.positive,
+      InsightLevel.info => FutureMintTokens.sky,
     };
     final icon = switch (notice.kind) {
       InsightKind.subscription => Icons.autorenew_rounded,
       InsightKind.spending => Icons.donut_small_rounded,
-      InsightKind.saving => Icons.trending_up_rounded,
+      InsightKind.saving => Icons.savings_rounded,
       InsightKind.learning => Icons.school_outlined,
     };
-    final theme = Theme.of(context);
+    final amount = notice.amountMinor == null
+        ? null
+        : MoneyText(notice.amountMinor!, style: theme.textTheme.titleMedium);
     return Semantics(
       button: true,
-      child: Material(
-        color: dark ? FutureMintTokens.darkSurfaceRaised : surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FutureMintTokens.radiusMedium),
-          side: BorderSide(
-            color: dark
-                ? accent.withValues(alpha: .28)
-                : theme.colorScheme.outlineVariant,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => context.go(notice.actionPath),
+      child: InkWell(
+        onTap: () => openAppPath(context, notice.actionPath),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
           child: Padding(
-            padding: FutureMintTokens.cardPadding(context),
+            padding: const EdgeInsets.all(FutureMintTokens.space4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // The icon keeps its own tinted disc in both themes so it never
-                // disappears into the card surface.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: dark
-                        ? accent.withValues(alpha: .2)
-                        : theme.colorScheme.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox.square(
-                    dimension: 44,
-                    child: Icon(
-                      icon,
-                      color: dark ? accent : FutureMintTokens.ink,
-                    ),
-                  ),
-                ),
+                IconTile(icon: icon, color: tileColor),
                 const SizedBox(width: FutureMintTokens.space3),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        notice.title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: FutureMintTokens.space1),
-                      Text(notice.message),
-                      const SizedBox(height: FutureMintTokens.space3),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: FutureMintTokens.space3,
-                        runSpacing: FutureMintTokens.space2,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (notice.amountMinor != null)
-                            MoneyText(
-                              notice.amountMinor!,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                          Icon(level.icon, size: 14, color: level.color),
+                          const SizedBox(width: FutureMintTokens.space1),
+                          Flexible(
+                            child: Text(
+                              level.label,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: level.color,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '前往查看',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                              const SizedBox(width: FutureMintTokens.space1),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                                color: theme.colorScheme.primary,
-                              ),
-                            ],
                           ),
                         ],
                       ),
+                      Text(notice.title, style: theme.textTheme.titleMedium),
+                      Text(
+                        notice.message,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (stacked && amount != null) ...[
+                        const SizedBox(height: FutureMintTokens.space1),
+                        amount,
+                      ],
                     ],
                   ),
+                ),
+                if (!stacked && amount != null) ...[
+                  const SizedBox(width: FutureMintTokens.space3),
+                  amount,
+                ],
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],
             ),

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../core/future_mint_repository.dart';
 import '../core/models.dart';
 import '../core/launch_models.dart';
+import '../shared/amount_input.dart';
 import '../shared/date_text.dart';
 
 abstract interface class _KeyValueStore {
@@ -140,7 +141,7 @@ class GuestRepository
         '珍奶',
         drinkAt,
         spendingIntent: SpendingIntent.want,
-        intentReason: 'AI 建議：這筆較像可以延後或替代的享受型支出。',
+        intentReason: '建議：這筆較像可以延後或替代的享受型支出。',
       ),
       _event(
         'seed-game',
@@ -150,7 +151,7 @@ class GuestRepository
         '遊戲點數',
         gameAt,
         spendingIntent: SpendingIntent.want,
-        intentReason: 'AI 建議：娛樂有價值，但通常可以先確認本月預算。',
+        intentReason: '建議：娛樂有價值，但通常可以先確認本月預算。',
       ),
       MoneyEvent(
         id: 'seed-subscription',
@@ -172,7 +173,7 @@ class GuestRepository
         ),
         split: const SplitDetails(participants: 4, userShareMinor: 98),
         spendingIntent: SpendingIntent.want,
-        intentReason: 'AI 建議：訂閱是否值得，要搭配實際使用頻率判斷。',
+        intentReason: '建議：訂閱是否值得，要搭配實際使用頻率判斷。',
         createdAt: subscriptionAt,
         updatedAt: subscriptionAt,
       ),
@@ -291,16 +292,17 @@ class GuestRepository
         rejectedReason: '文字表示交易沒有發生，因此不會建立草稿。',
       );
     }
-    int? amountFor(String value) {
-      final paid = RegExp(
-        r'(?:折扣後(?:實付)?|實付)\D{0,8}(\d[\d,]*)',
-      ).firstMatch(value);
+    // The whole number as typed, so "12.5" or "12,50" is never cut short.
+    String? numberIn(String value) {
       final match =
-          paid ??
-          RegExp(r'(?:NT\$|[$＄])?\s*(\d[\d,]*)\s*(?:元)?').firstMatch(value);
-      return match == null
-          ? null
-          : int.parse(match.group(1)!.replaceAll(',', ''));
+          RegExp(r'(?:折扣後(?:實付)?|實付)\D{0,8}(\d[\d,.]*)').firstMatch(value) ??
+          RegExp(r'(\d[\d,.]*)').firstMatch(value);
+      return match?.group(1)!.replaceFirst(RegExp(r'[,.]+$'), '');
+    }
+
+    int? amountFor(String value) {
+      final amount = parseTwd(numberIn(value) ?? '');
+      return amount == null || amount < 1 ? null : amount;
     }
 
     MoneyCategory categoryFor(String value) {
@@ -328,7 +330,7 @@ class GuestRepository
       return MoneyCategory.other;
     }
 
-    if (amountFor(normalized) == null &&
+    if (numberIn(normalized) == null &&
         categoryFor(normalized) == MoneyCategory.other &&
         !RegExp(r'買|花|付|消費|支出|收入|賣|收到|賺|訂閱|扣款').hasMatch(normalized)) {
       return const CaptureResult(drafts: [], rejectedReason: '這段文字不像已發生的金錢事件。');
@@ -397,9 +399,9 @@ class GuestRepository
             : null,
         spendingIntent: spendingIntent,
         intentReason: switch (spendingIntent) {
-          SpendingIntent.need => 'AI 建議：這筆較像支持日常生活或學習的需要。',
-          SpendingIntent.want => 'AI 建議：這筆較像能帶來享受、但可以比較或延後的想要。',
-          SpendingIntent.uncertain => 'AI 還不確定，請依當時情境自行判斷。',
+          SpendingIntent.need => '建議：這筆較像支持日常生活或學習的需要。',
+          SpendingIntent.want => '建議：這筆較像能帶來享受、但可以比較或延後的想要。',
+          SpendingIntent.uncertain => '還不確定，請依當時情境自行判斷。',
           null => null,
         },
         confidence: amount == null ? 0.58 : 0.94,
@@ -416,7 +418,7 @@ class GuestRepository
               .map((part) => part.trim())
               .where(
                 (part) =>
-                    amountFor(part) != null &&
+                    numberIn(part) != null &&
                     categoryFor(part) != MoneyCategory.other,
               )
               .toList();
@@ -432,14 +434,24 @@ class GuestRepository
     );
   }
 
+  /// The same limits the API applies, so a guest record never breaks a rule
+  /// that a signed-in one must follow.
+  void _checkDraft(CaptureDraft draft) {
+    final amount = draft.amountMinor;
+    if (amount == null || amount <= 0 || amount > maxAmountMinor) {
+      throw const FormatException('請輸入 1 到 1 億之間的整數金額。');
+    }
+    if (draft.split case final split? when split.userShareMinor < 1) {
+      throw const FormatException('每人分不到 1 元，請調整金額或人數。');
+    }
+  }
+
   @override
   Future<MoneyEvent> saveDraft(
     CaptureDraft draft, {
     required String idempotencyKey,
   }) async {
-    if (draft.amountMinor == null || draft.amountMinor! <= 0) {
-      throw const FormatException('請先補上正確金額。');
-    }
+    _checkDraft(draft);
     final events = await listMoneyEvents();
     final existing = events
         .where((event) => event.idempotencyKey == idempotencyKey)
@@ -475,9 +487,7 @@ class GuestRepository
     String eventId,
     CaptureDraft draft,
   ) async {
-    if (draft.amountMinor == null || draft.amountMinor! <= 0) {
-      throw const FormatException('請先補上正確金額。');
-    }
+    _checkDraft(draft);
     final events = await listMoneyEvents();
     final index = events.indexWhere((event) => event.id == eventId);
     if (index < 0) throw const FormatException('找不到這筆紀錄。');
@@ -518,8 +528,14 @@ class GuestRepository
   }
 
   @override
-  Future<MoneyEventPage> listMoneyEventPage({String? cursor}) async {
-    final all = await listMoneyEvents();
+  Future<MoneyEventPage> listMoneyEventPage({
+    String? cursor,
+    MoneyEventType? type,
+  }) async {
+    final all = [
+      for (final event in await listMoneyEvents())
+        if (type == null || event.type == type) event,
+    ];
     all.sort((a, b) {
       final order = b.occurredAt.compareTo(a.occurredAt);
       return order == 0 ? b.id.compareTo(a.id) : order;
@@ -668,58 +684,6 @@ class GuestRepository
   };
 
   @override
-  Future<SubscriptionComparison?> compareSubscriptions() async {
-    final events = await listMoneyEvents();
-    final subscriptions = events
-        .where((event) => event.type == MoneyEventType.subscription)
-        .toList();
-    subscriptions.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
-    final current = subscriptions.isEmpty ? null : subscriptions.first;
-    final active = _subscriptions.where((s) => s.active).lastOrNull;
-    if (current == null && active == null) return null;
-    final amount = active?.amountMinor ?? current!.effectiveAmountMinor;
-    final cycle =
-        active?.billingCycle ??
-        current!.recurrence?.billingCycle ??
-        BillingCycle.monthly;
-    final currentPrice = cycle == BillingCycle.yearly
-        ? (amount / 12).round()
-        : amount;
-    final currentName = active?.name ?? current!.merchant ?? '未命名訂閱';
-    final members = active == null ? current!.split?.participants ?? 1 : 1;
-    final sharedEligible = members >= 4;
-    return SubscriptionComparison(
-      currentName: currentName,
-      currentMonthlyCostMinor: currentPrice,
-      options: [
-        SubscriptionOption(
-          id: 'shared-four',
-          name: '合法共享月繳方案',
-          monthlyCostMinor: 520,
-          userMonthlyCostMinor: 130,
-          monthlySavingsMinor: sharedEligible ? currentPrice - 130 : null,
-          eligible: sharedEligible,
-          eligibilityMessage: sharedEligible
-              ? '已有四人共同使用情境，採用前仍需確認官方資格與條款。'
-              : '目前記錄不足四人，不把共享方案列為可行節省選項。',
-          sourceType: 'synthetic',
-        ),
-        SubscriptionOption(
-          id: 'student-yearly',
-          name: '學生年繳方案',
-          monthlyCostMinor: 200,
-          userMonthlyCostMinor: 200,
-          monthlySavingsMinor: currentPrice - 200,
-          eligible: true,
-          eligibilityMessage: '須符合學生資格，採用前仍需確認官方條款。',
-          sourceType: 'synthetic',
-        ),
-      ],
-      disclaimer: '方案價格與資格為合成展示資料，並非即時市場資訊。',
-    );
-  }
-
-  @override
   Future<FinancialInsights> getInsights() async {
     final profile = await getProfile();
     final events = await listMoneyEvents();
@@ -772,20 +736,25 @@ class GuestRepository
         .where((s) => s.active)
         .toList();
     final notices = <InsightNotice>[];
-    final today = DateTime(now.year, now.month, now.day);
     final upcoming = subscriptions.where((s) {
-      final days = s.nextBillingDate.difference(today).inDays;
+      final days = daysUntil(s.nextBillingDate, _now());
       return days >= 0 && days <= 30;
     }).toList()..sort((a, b) => a.nextBillingDate.compareTo(b.nextBillingDate));
     if (upcoming.isNotEmpty) {
       final item = upcoming.first;
+      final days = daysUntil(item.nextBillingDate, _now());
+      final when = switch (days) {
+        0 => '今天',
+        1 => '明天',
+        _ => '再 $days 天',
+      };
       notices.add(
         InsightNotice(
           id: 'subscription-renewal-${item.id}',
           kind: InsightKind.subscription,
           level: InsightLevel.attention,
           title: '續訂前先問一次：最近真的有在用嗎？',
-          message: '${item.name}即將續訂；這是檢查提醒，不代表它一定浪費。',
+          message: '${item.name}$when續訂；這是檢查提醒，不代表它一定浪費。',
           actionPath: '/subscriptions',
           amountMinor: item.amountMinor,
         ),
@@ -962,11 +931,19 @@ class GuestRepository
         [18.0, -12.0, 26.0, -35.0, 22.0, 9.0, 14.0, -18.0, 30.0, 7.0],
       ),
     ];
+    // Same calibrated path as backend/src/domain/investmentSimulation.ts, so
+    // guests and accounts see the same numbers for the same conditions.
     final scenarios = definitions.map((definition) {
       var balance = initialAmountMinor;
       var principal = initialAmountMinor;
-      var peak = max(balance, 1);
+      var returnIndex = 1.0;
+      var peakReturnIndex = 1.0;
       var maxDrawdown = 0.0;
+      final geometricFactor = pow(
+        definition.$6.fold<double>(1, (p, value) => p * (1 + value / 100)),
+        1 / definition.$6.length,
+      );
+      final normalization = (1 + definition.$4 / 100) / geometricFactor;
       final points = <InvestmentYearPoint>[
         InvestmentYearPoint(
           year: 0,
@@ -976,15 +953,21 @@ class GuestRepository
         ),
       ];
       for (var year = 1; year <= years; year++) {
-        final annualReturn = definition.$6[(year - 1) % definition.$6.length];
+        final path = definition.$6[(year - 1) % definition.$6.length];
+        final annualReturn = ((1 + path / 100) * normalization - 1) * 100;
         final monthlyRate = pow(1 + annualReturn / 100, 1 / 12) - 1;
         for (var month = 0; month < 12; month++) {
           balance += monthlyContributionMinor;
           principal += monthlyContributionMinor;
           balance = max(0, (balance * (1 + monthlyRate)).round());
+          // Drawdown follows the return index, so new deposits cannot hide it.
+          returnIndex *= 1 + monthlyRate;
+          peakReturnIndex = max(peakReturnIndex, returnIndex);
+          maxDrawdown = max(
+            maxDrawdown,
+            (peakReturnIndex - returnIndex) / peakReturnIndex * 100,
+          );
         }
-        peak = max(peak, balance);
-        maxDrawdown = max(maxDrawdown, ((peak - balance) / peak) * 100);
         final eventLabel = switch ((definition.$1, year)) {
           (InvestmentScenarioId.balanced, 2) => '市場回落，但每月投入仍持續',
           (InvestmentScenarioId.balanced, 6) => '較明顯的回檔，分散不代表不會下跌',
@@ -998,7 +981,7 @@ class GuestRepository
             year: year,
             principalMinor: principal,
             balanceMinor: balance,
-            annualReturnPercent: annualReturn,
+            annualReturnPercent: double.parse(annualReturn.toStringAsFixed(2)),
             eventLabel: eventLabel,
           ),
         );

@@ -16,7 +16,6 @@ abstract interface class FutureMintRepository {
   });
   Future<MoneyEvent> updateMoneyEvent(String eventId, CaptureDraft draft);
   Future<void> deleteMoneyEvent(String eventId);
-  Future<SubscriptionComparison?> compareSubscriptions();
   Future<Lesson> generateLesson();
   Future<Lesson> completeLesson(Lesson lesson, String selectedOption);
   Future<LearningPlan> getLearningPlan();

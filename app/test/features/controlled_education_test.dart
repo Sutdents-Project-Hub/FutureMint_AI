@@ -89,7 +89,7 @@ void main() {
   );
 
   testWidgets(
-    'readonly learning screen shows controlled material and local answer',
+    'readonly learning screen shows AI consent notice, controlled material and stepped local answer',
     (tester) async {
       final controller = AppController(
         repository: ControlledRepo(),
@@ -99,21 +99,39 @@ void main() {
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
           value: controller,
-          child: const MaterialApp(home: Scaffold(body: LearningScreen())),
+          child: const MaterialApp(home: LearningScreen()),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('受控教材'), findsOneWidget);
+
+      expect(find.byKey(const Key('ai-consent-notice')), findsOneWidget);
+      expect(find.text('精選教材'), findsOneWidget);
+      expect(find.text('約 3 分鐘'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('learning-start-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 4 · 重點'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('learning-next-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 4 · 情境'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('learning-next-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 4 · 選擇題'), findsOneWidget);
+
       final answer = find.text(controller.lesson!.options.first);
       await tester.ensureVisible(answer);
       await tester.tap(answer);
       await tester.pumpAndSettle();
+
+      expect(find.text('4 / 4 · 回饋'), findsOneWidget);
       expect(
         controller.lesson?.selectedOption,
         controller.lesson!.options.first,
       );
       expect(find.text('你的下一步：${controller.lesson!.action}'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsWidgets);
       expect(controller.errorMessage, isNull);
       expect(tester.takeException(), isNull);
     },

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/release_config.dart';
+import '../design/soft_components.dart';
+import '../design/tokens.dart';
 
 bool _isPublicHttps(Uri uri) =>
     uri.scheme == 'https' &&
@@ -43,23 +45,22 @@ class PrivacySupportLinks extends StatelessWidget {
   Widget build(BuildContext context) {
     final config = ReleaseConfig.current;
     final children = [
-      TextButton.icon(
+      InlineLink(
         onPressed: () =>
             openPublicLink(context, config.privacyPolicyUri, label: '隱私權政策'),
-        icon: const Icon(Icons.privacy_tip_outlined),
-        label: const Text('隱私權政策'),
+        icon: Icons.privacy_tip_outlined,
+        label: '隱私權政策',
       ),
-      TextButton.icon(
+      InlineLink(
         onPressed: () =>
             openPublicLink(context, config.supportUri, label: '支援頁面'),
-        icon: const Icon(Icons.support_agent_outlined),
-        label: const Text('聯絡支援'),
+        icon: Icons.support_agent_outlined,
+        label: '聯絡支援',
       ),
     ];
     return Wrap(
       alignment: centered ? WrapAlignment.center : WrapAlignment.start,
-      spacing: 4,
-      runSpacing: 4,
+      spacing: FutureMintTokens.space6,
       children: children,
     );
   }

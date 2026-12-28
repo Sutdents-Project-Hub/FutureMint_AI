@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
 FROM debian:bookworm-slim AS build
-ARG FLUTTER_VERSION=3.41.9
-ARG FLUTTER_REVISION=00b0c91f06209d9e4a41f71b7a512d6eb3b9c694
+ARG FLUTTER_VERSION=3.47.8
+ARG FLUTTER_REVISION=737ba8f885dc774b53b442759999a312c9461e4e
 ENV PATH=/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:$PATH \
     CI=true \
     FLUTTER_SUPPRESS_ANALYTICS=true
@@ -47,7 +47,7 @@ RUN flutter build web --release \
     --dart-define=SUPPORT_EMAIL="$SUPPORT_EMAIL" \
     --dart-define=SERVICE_OPERATOR="$SERVICE_OPERATOR"
 
-FROM nginx:1.28.0-alpine AS runtime
+FROM nginx:1.30.9-alpine AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/build/web /usr/share/nginx/html
 EXPOSE 3000

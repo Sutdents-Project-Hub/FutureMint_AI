@@ -1,3 +1,5 @@
+import '../features/auth/auth_page.dart';
+import '../design/soft_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -33,16 +35,24 @@ class _FutureMintAppState extends State<FutureMintApp>
     if (!mounted || session == null) return;
     if (session.status == SessionStatus.authenticated &&
         session.account?.id == _pendingReminderOwner) {
+      final owner = _pendingReminderOwner;
       _pendingReminderOwner = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && session.status == SessionStatus.authenticated) {
-          router.go('/subscriptions');
+        // Another account may have signed in before this frame.
+        if (mounted &&
+            session.status == SessionStatus.authenticated &&
+            session.account?.id == owner) {
+          router.go('/');
+          router.push('/subscriptions');
         }
       });
     } else if (session.status == SessionStatus.signedOut ||
         session.status == SessionStatus.guest) {
       _pendingReminderOwner = null;
     }
+    // The router outlives a session: the next account must not open on the
+    // page the previous one left behind.
+    if (session.status == SessionStatus.signedOut) router.go('/');
   }
 
   @override
@@ -135,7 +145,7 @@ class _FutureMintAppState extends State<FutureMintApp>
               debugShowCheckedModeBanner: false,
               theme: _light,
               darkTheme: _dark,
-              themeMode: ThemeMode.system,
+              themeMode: session.themePreference?.mode ?? ThemeMode.system,
               locale: const Locale('zh', 'TW'),
               supportedLocales: _supportedLocales,
               localizationsDelegates: _localizationsDelegates,
@@ -169,8 +179,31 @@ class _LoadingScreen extends StatelessWidget {
   const _LoadingScreen();
 
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const Scaffold(
+    body: SafeArea(child: Center(child: StartupBrand())),
+  );
+}
+
+class StartupBrand extends StatelessWidget {
+  const StartupBrand({super.key});
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      MoneyBuddy(
+        color: Theme.of(context).colorScheme.primary,
+        size: 56,
+        excludeSemantics: true,
+      ),
+      Text(
+        'FutureMint AI',
+        style: Theme.of(context).textTheme.headlineSmall,
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 24),
+      const CircularProgressIndicator(semanticsLabel: '正在啟動'),
+    ],
+  );
 }
 
 class _SessionRecoveryScreen extends StatelessWidget {
@@ -189,54 +222,46 @@ class _SessionRecoveryScreen extends StatelessWidget {
   final SessionController session;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.cloud_off_outlined, size: 48),
-                  const SizedBox(height: 16),
-                  Text(
-                    '暫時無法恢復登入',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message ?? '請確認網路後再試一次；你的登入資訊仍保留在這台裝置。',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: busy ? null : onRetry,
-                    icon: busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded),
-                    label: Text(busy ? '正在重試…' : '重新連線'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: busy ? null : onUseAnotherAccount,
-                    child: const Text('改用其他帳號'),
-                  ),
-                  const SizedBox(height: 16),
-                  AccountSafetyActions(session: session),
-                ],
-              ),
+  Widget build(BuildContext context) => AuthPage(
+    bottomAction: FilledButton.icon(
+      onPressed: busy ? null : onRetry,
+      icon: busy
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh_rounded),
+      label: Text(busy ? '正在重試…' : '重新連線'),
+    ),
+    children: [
+      SoftCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.cloud_off_outlined, size: 48),
+            const SizedBox(height: 16),
+            Text(
+              '暫時無法恢復登入',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-          ),
+            const SizedBox(height: 8),
+            Text(
+              message ?? '請確認網路後再試一次；你的登入資訊仍保留在這台裝置。',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: busy ? null : onUseAnotherAccount,
+              child: const Text('改用其他帳號'),
+            ),
+            const SizedBox(height: 16),
+          ],
         ),
       ),
-    ),
+      const SizedBox(height: 12),
+      AccountSafetyActions(session: session),
+    ],
   );
 }

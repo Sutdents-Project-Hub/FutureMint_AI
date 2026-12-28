@@ -216,17 +216,13 @@ class AuthApi implements AuthGateway {
     required String token,
     required bool granted,
     String? policyVersion,
-  }) async => AiConsentStatus.fromJson(
-    await _send(
-          'PUT',
-          'privacy/ai-consent',
-          token: token,
-          body: {
-            'granted': granted,
-            if (granted) 'policyVersion': policyVersion,
-          },
-        )
-        as Map<String, dynamic>,
+  }) => _consent(
+    _send(
+      'PUT',
+      'privacy/ai-consent',
+      token: token,
+      body: {'granted': granted, if (granted) 'policyVersion': policyVersion},
+    ),
   );
 
   @override
@@ -266,24 +262,36 @@ class AuthApi implements AuthGateway {
   }
 
   @override
-  Future<AiConsentStatus> getAiConsent(String token) async =>
-      AiConsentStatus.fromJson(
-        await _send('GET', 'privacy/ai-consent', token: token)
-            as Map<String, dynamic>,
+  Future<AiConsentStatus> getAiConsent(String token) =>
+      _consent(_send('GET', 'privacy/ai-consent', token: token));
+
+  /// An answer without a clear yes or no is unknown. Reading it as "no" would
+  /// report a withdrawal as done while the server still has the consent.
+  Future<AiConsentStatus> _consent(Future<dynamic> answer) async {
+    try {
+      return AiConsentStatus.fromJson(await answer as Map<String, dynamic>);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        code: 'invalid_response',
+        message: '服務回覆格式異常，請稍後再試。',
+        retryable: true,
       );
+    }
+  }
 
   @override
   Future<AiConsentStatus> updateAiConsent({
     required String token,
     required bool granted,
-  }) async => AiConsentStatus.fromJson(
-    await _send(
-          'PUT',
-          'privacy/ai-consent',
-          token: token,
-          body: {'granted': granted},
-        )
-        as Map<String, dynamic>,
+  }) => _consent(
+    _send(
+      'PUT',
+      'privacy/ai-consent',
+      token: token,
+      body: {'granted': granted},
+    ),
   );
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/app/future_mint_app.dart';
 import 'package:futuremint_app/design/soft_components.dart';
 import 'package:futuremint_app/design/tokens.dart';
+import 'package:go_router/go_router.dart';
 
 import '../widget_test.dart';
 
@@ -53,11 +54,18 @@ void main() {
     );
     expect(currentModule.backgroundColor, FutureMintTokens.mint);
     expect(currentModule.foregroundColor, FutureMintTokens.paper);
+    await tester.ensureVisible(find.byKey(const Key('learning-start-button')));
+    await tester.tap(find.byKey(const Key('learning-start-button')));
+    await tester.pumpAndSettle();
+    for (var step = 0; step < 2; step++) {
+      await tester.tap(find.byKey(const Key('learning-next-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.ensureVisible(find.text('先檢查一項固定訂閱'));
     await tester.tap(find.text('先檢查一項固定訂閱'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('learning-color-block')), findsOneWidget);
-    expect(find.byKey(const Key('learning-soft-stack')), findsOneWidget);
+    expect(find.text('4 / 4 · 回饋'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(SoftCard),
@@ -70,7 +78,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('subscription options identify synthetic sources', (
+  testWidgets('subscription page shows only plans the user entered', (
     tester,
   ) async {
     final controller = await createController();
@@ -83,12 +91,12 @@ void main() {
     await tester.pumpWidget(FutureMintApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('比較方案'));
-    await tester.tap(find.text('比較方案'));
+    GoRouter.of(
+      tester.element(find.byType(Scaffold).last),
+    ).push('/subscriptions');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('subscription-current-card')), findsOneWidget);
-    expect(find.text('合成方案'), findsNWidgets(2));
-    expect(find.textContaining('並非即時市場資訊'), findsOneWidget);
+    expect(find.byKey(const Key('subscription-summary')), findsOneWidget);
+    expect(find.textContaining('合成方案'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

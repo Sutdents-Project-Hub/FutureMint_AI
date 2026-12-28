@@ -41,6 +41,41 @@ LearningPlan openaiPlan() => LearningPlan.fromJson({
 });
 
 void main() {
+  test('AI source labels and unknown source fallback', () {
+    for (final (wire, label) in [
+      ('liangjie-ai', 'AI 整理'),
+      ('openai-ai', 'OpenAI 整理'),
+      ('anthropic-ai', 'Claude 整理'),
+      ('gemini-ai', 'Gemini 整理'),
+      ('xai-ai', 'Grok 整理'),
+    ]) {
+      final draft = CaptureDraft.fromJson({
+        ...openaiDraft().toJson(),
+        'source': wire,
+      });
+      expect(draft.source.isAi, isTrue);
+      expect(captureSourceLabel(draft.source), label);
+      expect(draft.toJson()['source'], wire);
+    }
+    final unknown = CaptureDraft.fromJson({
+      ...openaiDraft().toJson(),
+      'source': 'another-source',
+    });
+    expect(captureSourceLabel(unknown.source), '未知來源');
+    expect(captureSourceLabel(CaptureSource.deterministicDemo), '離線整理');
+  });
+  test('unknown sources are omitted when saving drafts and lessons', () {
+    final draft = CaptureDraft.fromJson({
+      ...openaiDraft().toJson(),
+      'source': 'future-provider',
+    });
+    final lesson = Lesson.fromJson({
+      ...openaiLesson().toJson(),
+      'source': 'future-provider',
+    });
+    expect(draft.toJson().containsKey('source'), isFalse);
+    expect(lesson.toJson().containsKey('source'), isFalse);
+  });
   test('OpenAI provenance survives capture lesson plan and coach parsing', () {
     final draft = openaiDraft();
     final lesson = openaiLesson();
@@ -72,9 +107,7 @@ void main() {
     expect(CaptureSource.manual.isAi, isFalse);
   });
 
-  testWidgets('OpenAI draft keeps the existing AI parsing label', (
-    tester,
-  ) async {
+  testWidgets('OpenAI draft displays its provider', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -88,8 +121,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('AI 解析'), findsOneWidget);
-    expect(find.text('離線規則解析'), findsNothing);
+    expect(find.text('OpenAI 整理'), findsOneWidget);
+    expect(find.text('離線整理'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -107,7 +140,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('AI 選題'), findsOneWidget);
-    expect(find.text('AI 選題・教學資料庫'), findsOneWidget);
+    expect(find.text('AI 選題 · 教學資料庫'), findsOneWidget);
     expect(find.text('離線規劃'), findsNothing);
     expect(find.text('離線示範內容'), findsNothing);
     expect(tester.takeException(), isNull);

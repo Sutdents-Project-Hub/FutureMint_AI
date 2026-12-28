@@ -3,28 +3,48 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
+import '../../shared/amount_input.dart';
+import '../../shared/category_style.dart';
 import '../../shared/date_text.dart';
-import '../dashboard/dashboard_screen.dart';
+import '../../shared/money_text.dart';
 
+/// Editable card for one capture draft or one saved transaction.
+///
+/// The amount leads, then type and category, then tidy rows for date, name,
+/// need/want and (when relevant) subscription cycle. Rarely used split settings
+/// live under "更多". The save button either sits inside the card or, when
+/// [showSubmitButton] is false, is driven from outside through
+/// [DraftEditorState.submit] so a page can pin it above the keyboard.
 class DraftEditor extends StatefulWidget {
   const DraftEditor({
     super.key,
     required this.draft,
     required this.busy,
     required this.onConfirm,
+    this.onDiscard,
     this.editing = false,
+    this.showSubmitButton = true,
+    this.unconfirmed = false,
   });
 
   final CaptureDraft draft;
   final bool busy;
   final ValueChanged<CaptureDraft> onConfirm;
+
+  /// Drops an unsaved draft. Null hides the action.
+  final VoidCallback? onDiscard;
   final bool editing;
+  final bool showSubmitButton;
+
+  /// The last save got no usable answer. The content is locked, because only
+  /// an identical request is safe to repeat.
+  final bool unconfirmed;
 
   @override
-  State<DraftEditor> createState() => _DraftEditorState();
+  State<DraftEditor> createState() => DraftEditorState();
 }
 
-class _DraftEditorState extends State<DraftEditor> {
+class DraftEditorState extends State<DraftEditor> {
   late final amountController = TextEditingController(
     text: widget.draft.amountMinor?.toString() ?? '',
   );
@@ -43,7 +63,12 @@ class _DraftEditorState extends State<DraftEditor> {
   late SpendingIntent spendingIntent =
       widget.draft.spendingIntent ?? SpendingIntent.uncertain;
   late bool splitEnabled = widget.draft.split != null;
-  late int participants = widget.draft.split?.participants ?? 2;
+
+  /// Null when the parsed text asks for a head count the service cannot store.
+  late int? participants = _validParticipants(widget.draft.split);
+  late bool moreOpen = widget.draft.split != null;
+  String? amountError;
+  String? participantsError;
 
   List<MoneyCategory> get availableCategories => switch (eventType) {
     MoneyEventType.income => const [MoneyCategory.income],
@@ -58,10 +83,10 @@ class _DraftEditorState extends State<DraftEditor> {
           .toList(),
   };
 
-  int? get parsedAmount =>
-      int.tryParse(amountController.text.replaceAll(',', '').trim());
+  int? get parsedAmount => parseTwd(amountController.text);
 
   bool get isManual => widget.draft.source == CaptureSource.manual;
+  bool get isAi => widget.draft.source.isAi;
 
   @override
   void dispose() {
@@ -70,23 +95,40 @@ class _DraftEditorState extends State<DraftEditor> {
     super.dispose();
   }
 
-  void _submit() {
-    final amount = int.tryParse(
-      amountController.text.replaceAll(',', '').trim(),
-    );
-    if (amount == null || amount <= 0) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('請輸入大於 0 的整數金額。')));
+  /// Validates and hands the edited draft to [DraftEditor.onConfirm].
+  void submit() {
+    if (widget.busy) return;
+    if (widget.unconfirmed) {
+      widget.onConfirm(widget.draft);
       return;
     }
+    final amount = parsedAmount;
+    if (amount == null || amount <= 0) {
+      setState(() => amountError = '請輸入 1 到 1 億之間的整數金額。');
+      return;
+    }
+    final people = participants;
+    final split = splitEnabled && eventType != MoneyEventType.income;
+    if (split && people == null) {
+      setState(() {
+        moreOpen = true;
+        participantsError = '請選擇 2 到 20 人。';
+      });
+      return;
+    }
+    if (split && (amount / people!).round() < 1) {
+      setState(() {
+        moreOpen = true;
+        participantsError = '每人分不到 1 元，請調整金額或人數。';
+      });
+      return;
+    }
+    final merchant = merchantController.text.trim();
     widget.onConfirm(
       widget.draft.copyWith(
         amountMinor: amount,
-        merchant: merchantController.text.trim().isEmpty
-            ? null
-            : merchantController.text.trim(),
-        clearMerchant: merchantController.text.trim().isEmpty,
+        merchant: merchant.isEmpty ? null : merchant,
+        clearMerchant: merchant.isEmpty,
         category: category,
         type: eventType,
         occurredAt: occurredAt,
@@ -97,13 +139,13 @@ class _DraftEditorState extends State<DraftEditor> {
               )
             : null,
         clearRecurrence: eventType != MoneyEventType.subscription,
-        split: splitEnabled
+        split: split
             ? SplitDetails(
-                participants: participants,
-                userShareMinor: (amount / participants).round(),
+                participants: people!,
+                userShareMinor: (amount / people).round(),
               )
             : null,
-        clearSplit: !splitEnabled,
+        clearSplit: !split,
         spendingIntent: spendingIntent,
       ),
     );
@@ -112,7 +154,7 @@ class _DraftEditorState extends State<DraftEditor> {
   Future<void> _pickDate() async {
     final taipei = toTaipeiTime(occurredAt);
     final firstDate = DateTime(2020);
-    final lastDate = dateOnly(DateTime.now().add(const Duration(days: 366)));
+    final lastDate = taipeiToday().add(const Duration(days: 366));
     final selected = await showDatePicker(
       context: context,
       initialDate: clampPickerDate(
@@ -135,10 +177,13 @@ class _DraftEditorState extends State<DraftEditor> {
 
   Future<void> _pickNextBillingDate() async {
     final current = nextBillingAt == null
-        ? toTaipeiTime(occurredAt).add(const Duration(days: 30))
+        ? nextBillingDay(
+            toTaipeiTime(occurredAt),
+            yearly: billingCycle == BillingCycle.yearly,
+          )
         : toTaipeiTime(nextBillingAt!);
-    final firstDate = dateOnly(DateTime.now());
-    final lastDate = dateOnly(DateTime.now().add(const Duration(days: 3660)));
+    final firstDate = taipeiToday();
+    final lastDate = firstDate.add(const Duration(days: 3660));
     final selected = await showDatePicker(
       context: context,
       initialDate: clampPickerDate(
@@ -159,353 +204,352 @@ class _DraftEditorState extends State<DraftEditor> {
     });
   }
 
+  void _setType(MoneyEventType value) {
+    setState(() {
+      eventType = value;
+      category = switch (value) {
+        MoneyEventType.income => MoneyCategory.income,
+        MoneyEventType.subscription => MoneyCategory.subscription,
+        MoneyEventType.expense =>
+          category == MoneyCategory.income ||
+                  category == MoneyCategory.subscription
+              ? MoneyCategory.other
+              : category,
+      };
+      if (value == MoneyEventType.income) splitEnabled = false;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    label: widget.editing
-        ? '編輯已保存的交易'
-        : widget.draft.source == CaptureSource.manual
-        ? '手動草稿，尚未保存'
-        : 'AI 已整理草稿，尚未保存',
-    child: SoftCard(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? FutureMintTokens.darkSurfaceRaised
-          : FutureMintTokens.paper,
-      borderWidth: 1,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: FutureMintTokens.space3,
-            runSpacing: FutureMintTokens.space2,
-            children: [
-              Text(
-                widget.editing ? '編輯交易' : '確認草稿',
-                style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final busy = widget.busy || widget.unconfirmed;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final showIntent = eventType != MoneyEventType.income;
+    final sourceLabel = captureSourceLabel(widget.draft.source);
+    final amount = parsedAmount;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: widget.editing
+          ? '編輯已保存的交易'
+          : isManual
+          ? '手動草稿，尚未保存'
+          : isAi
+          ? 'AI 已整理草稿，尚未保存'
+          : '已整理草稿，尚未保存',
+      child: SectionCard(
+        title: widget.editing ? '編輯交易' : '確認草稿',
+        trailing: widget.editing
+            ? null
+            : Text(
+                sourceLabel,
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
               ),
-              if (!widget.editing)
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: const Icon(Icons.rule_rounded, size: 16),
-                  label: Text(switch (widget.draft.source) {
-                    CaptureSource.liangjieAi ||
-                    CaptureSource.openaiAi => 'AI 解析',
-                    CaptureSource.manual => '手動輸入',
-                    CaptureSource.deterministicDemo => '離線規則解析',
-                  }),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.unconfirmed)
+              const Padding(
+                padding: EdgeInsets.only(bottom: FutureMintTokens.space3),
+                child: NoticeCard(
+                  key: Key('draft-unconfirmed'),
+                  tone: NoticeTone.warning,
+                  title: '還不確定有沒有存到',
+                  message: '剛才沒有收到回覆。請按「再次確認」，同一筆不會重複記帳。',
                 ),
-            ],
-          ),
-          const SizedBox(height: FutureMintTokens.space2),
-          Text(
-            widget.editing
-                ? '修改後會立即重新計算預算、分析與訂閱比較。'
-                : isManual
-                ? '請確認內容，按下「確認並記下」後才會保存。'
-                : '解析不會自動存檔，請確認內容後再記下。',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (!widget.editing) ...[
-            const SizedBox(height: FutureMintTokens.space2),
-            Text(
-              isManual
-                  ? '你可以修改每個欄位。確認後會依你的版本更新分析。'
-                  : '你可以修改每個欄位。確認後會依你的版本更新分析；這次修正不會自動拿去訓練 AI。',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-            ),
-            if (!isManual) ...[
-              const SizedBox(height: FutureMintTokens.space2),
-              Text(
-                '解析信心 ${(widget.draft.confidence * 100).round()}%'
-                '${widget.draft.missingFields.isEmpty ? '' : ' · 待補：${widget.draft.missingFields.map(_missingFieldLabel).join('、')}'}',
-                style: Theme.of(context).textTheme.bodySmall,
+            if (!widget.editing && !isManual)
+              Padding(
+                padding: const EdgeInsets.only(bottom: FutureMintTokens.space3),
+                child: Text(
+                  '解析信心 ${(widget.draft.confidence * 100).round()}%'
+                  '${widget.draft.missingFields.isEmpty ? '' : ' · 待補：${widget.draft.missingFields.map(_missingFieldLabel).join('、')}'}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
               ),
-            ],
-          ],
-          const SizedBox(height: FutureMintTokens.space5),
-          Text('交易基本資料', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: FutureMintTokens.space3),
-          TextField(
-            controller: amountController,
-            enabled: !widget.busy,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: '金額（新台幣）',
-              prefixText: 'NT\$ ',
-              helperText: '只輸入整數，例如 75',
+            TextField(
+              key: const Key('draft-amount'),
+              controller: amountController,
+              enabled: !busy,
+              keyboardType: TextInputType.number,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              decoration: InputDecoration(
+                labelText: '金額（新台幣）',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                prefixText: 'NT\$ ',
+                prefixStyle: theme.textTheme.headlineMedium?.copyWith(
+                  color: muted,
+                  fontWeight: FontWeight.w700,
+                ),
+                hintText: '0',
+                errorText: amountError,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: FutureMintTokens.space2,
+                ),
+              ),
+              onChanged: busy
+                  ? null
+                  : (_) => setState(() => amountError = null),
             ),
-            onChanged: widget.busy ? null : (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: merchantController,
-            enabled: !widget.busy,
-            decoration: const InputDecoration(
-              labelText: '項目名稱（可選）',
-              hintText: '例如：珍奶',
-            ),
-          ),
-          const SizedBox(height: 16),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final typeField = DropdownButtonFormField<MoneyEventType>(
-                initialValue: eventType,
-                decoration: const InputDecoration(labelText: '交易類型'),
-                items: [
-                  for (final item in MoneyEventType.values)
-                    DropdownMenuItem(
-                      value: item,
-                      child: Text(_eventTypeLabel(item)),
-                    ),
-                ],
-                onChanged: widget.busy
-                    ? null
-                    : (value) {
-                        if (value == null) return;
-                        setState(() {
-                          eventType = value;
-                          category = switch (value) {
-                            MoneyEventType.income => MoneyCategory.income,
-                            MoneyEventType.subscription =>
-                              MoneyCategory.subscription,
-                            MoneyEventType.expense =>
-                              category == MoneyCategory.income ||
-                                      category == MoneyCategory.subscription
-                                  ? MoneyCategory.other
-                                  : category,
-                          };
-                          if (value == MoneyEventType.income) {
-                            splitEnabled = false;
-                          }
-                        });
-                      },
-              );
-              final categoryField = DropdownButtonFormField<MoneyCategory>(
-                key: ValueKey(eventType),
-                initialValue: category,
-                decoration: const InputDecoration(labelText: '分類'),
-                items: [
-                  for (final item in availableCategories)
-                    DropdownMenuItem(
-                      value: item,
-                      child: Text(categoryLabel(item)),
-                    ),
-                ],
-                onChanged: widget.busy
-                    ? null
-                    : (value) {
-                        if (value != null) setState(() => category = value);
-                      },
-              );
-              // Two short dropdowns share one row on phones; large text or
-              // very narrow widths fall back to a stacked layout.
-              if (constraints.maxWidth >= 300 &&
-                  MediaQuery.textScalerOf(context).scale(1) < 1.3) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: typeField),
-                    const SizedBox(width: FutureMintTokens.space3),
-                    Expanded(child: categoryField),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  typeField,
-                  const SizedBox(height: FutureMintTokens.space4),
-                  categoryField,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          _DateField(
-            key: const Key('draft-date'),
-            label: '發生日期',
-            value: formatTaipeiDateTime(occurredAt, includeYear: true),
-            onTap: widget.busy ? null : _pickDate,
-          ),
-          if (eventType == MoneyEventType.subscription) ...[
-            const SizedBox(height: FutureMintTokens.space5),
-            Text('訂閱設定', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: FutureMintTokens.space3),
-            DropdownButtonFormField<BillingCycle>(
-              initialValue: billingCycle,
-              decoration: const InputDecoration(labelText: '計費週期'),
-              items: const [
-                DropdownMenuItem(
-                  value: BillingCycle.monthly,
-                  child: Text('月繳'),
-                ),
-                DropdownMenuItem(value: BillingCycle.yearly, child: Text('年繳')),
+            _ChoiceGroup<MoneyEventType>(
+              label: '交易類型',
+              value: eventType,
+              enabled: !busy,
+              options: [
+                for (final item in MoneyEventType.values)
+                  (item, _eventTypeLabel(item), _eventTypeIcon(item)),
               ],
-              onChanged: widget.busy
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => billingCycle = value);
-                    },
+              onChanged: _setType,
             ),
-            const SizedBox(height: 12),
-            _DateField(
-              label: '下次扣款日（可選）',
-              value: nextBillingAt == null
-                  ? '未提供'
-                  : formatTaipeiDateTime(nextBillingAt!, includeYear: true),
-              trailing: nextBillingAt == null
-                  ? null
-                  : IconButton(
-                      tooltip: '清除下次扣款日',
-                      onPressed: widget.busy
-                          ? null
-                          : () => setState(() => nextBillingAt = null),
-                      icon: const Icon(Icons.clear_rounded),
+            const SizedBox(height: FutureMintTokens.space4),
+            _Label('分類', theme),
+            Wrap(
+              spacing: FutureMintTokens.space2,
+              runSpacing: FutureMintTokens.space1,
+              children: [
+                for (final item in availableCategories)
+                  ChoiceChip(
+                    key: ValueKey('draft-category-${item.name}'),
+                    avatar: Icon(
+                      category == item
+                          ? Icons.check_circle_rounded
+                          : categoryIcon(item),
+                      size: 18,
                     ),
-              onTap: widget.busy ? null : _pickNextBillingDate,
-            ),
-          ],
-          if (eventType != MoneyEventType.income) ...[
-            const SizedBox(height: FutureMintTokens.space5),
-            Text(
-              isManual ? '需要／想要分類' : 'AI 需要／想要建議',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: FutureMintTokens.space2),
-            Text(
-              isManual
-                  ? '依照當時的情境選擇，也可以先保留不確定。'
-                  : widget.draft.intentReason ?? 'AI 無法確定當時情境，最後由你決定。',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+                    label: Text(categoryLabel(item)),
+                    selected: category == item,
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() => category = item),
+                  ),
+              ],
             ),
             const SizedBox(height: FutureMintTokens.space3),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final compact =
-                    constraints.maxWidth < 440 ||
-                    MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-                if (compact) {
-                  return Wrap(
-                    spacing: FutureMintTokens.space2,
-                    runSpacing: FutureMintTokens.space2,
-                    children: [
-                      for (final entry in const [
-                        (SpendingIntent.need, '需要', Icons.push_pin_outlined),
-                        (
-                          SpendingIntent.want,
-                          '想要',
-                          Icons.favorite_border_rounded,
-                        ),
-                        (
-                          SpendingIntent.uncertain,
-                          '不確定',
-                          Icons.help_outline_rounded,
-                        ),
-                      ])
-                        ChoiceChip(
-                          showCheckmark: false,
-                          avatar: Icon(
-                            spendingIntent == entry.$1
-                                ? Icons.check_circle_rounded
-                                : entry.$3,
-                            size: 18,
-                          ),
-                          label: Text(entry.$2),
-                          selected: spendingIntent == entry.$1,
-                          onSelected: widget.busy
-                              ? null
-                              : (_) =>
-                                    setState(() => spendingIntent = entry.$1),
-                        ),
-                    ],
-                  );
-                }
-                return SegmentedButton<SpendingIntent>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: SpendingIntent.need,
-                      icon: Icon(Icons.push_pin_outlined),
-                      label: Text('需要'),
-                    ),
-                    ButtonSegment(
-                      value: SpendingIntent.want,
-                      icon: Icon(Icons.favorite_border_rounded),
-                      label: Text('想要'),
-                    ),
-                    ButtonSegment(
-                      value: SpendingIntent.uncertain,
-                      icon: Icon(Icons.help_outline_rounded),
-                      label: Text('不確定'),
-                    ),
-                  ],
-                  selected: {spendingIntent},
-                  onSelectionChanged: widget.busy
-                      ? null
-                      : (value) => setState(() => spendingIntent = value.first),
-                );
-              },
+            const Divider(),
+            _FieldRow(
+              key: const Key('draft-date'),
+              icon: Icons.calendar_month_outlined,
+              label: '發生日期',
+              value: formatTaipeiDateTime(occurredAt, includeYear: true),
+              onTap: busy ? null : _pickDate,
             ),
-            const SizedBox(height: FutureMintTokens.space5),
-            Text('分帳設定', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: FutureMintTokens.space2),
-            SwitchListTile(
-              key: const Key('split-toggle'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('這筆需要分帳'),
-              subtitle: const Text('系統會以確定性算式重算你的負擔'),
-              value: splitEnabled,
-              onChanged: widget.busy
-                  ? null
-                  : (value) => setState(() => splitEnabled = value),
-            ),
-            if (splitEnabled) ...[
-              DropdownButtonFormField<int>(
-                initialValue: participants,
-                decoration: const InputDecoration(labelText: '分帳人數'),
-                items: [
-                  for (var count = 2; count <= 20; count += 1)
-                    DropdownMenuItem(value: count, child: Text('$count 人')),
-                ],
-                onChanged: widget.busy
-                    ? null
-                    : (value) {
-                        if (value != null) setState(() => participants = value);
-                      },
+            const Divider(),
+            _FieldRow(
+              icon: Icons.storefront_outlined,
+              label: '項目名稱（可選）',
+              field: TextField(
+                controller: merchantController,
+                enabled: !busy,
+                textAlign: TextAlign.end,
+                decoration: _plainDecoration('例如：珍奶'),
               ),
-              const SizedBox(height: 8),
-              Text(
-                parsedAmount == null || parsedAmount! <= 0
-                    ? '輸入金額後會顯示每人負擔。'
-                    : '你的負擔約為 NT\$ ${(parsedAmount! / participants).round()}',
+            ),
+            if (eventType == MoneyEventType.subscription) ...[
+              const Divider(),
+              _FieldRow(
+                icon: Icons.autorenew_rounded,
+                label: '計費週期',
+                field: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: SegmentedButton<BillingCycle>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: BillingCycle.monthly,
+                        label: Text('月繳'),
+                      ),
+                      ButtonSegment(
+                        value: BillingCycle.yearly,
+                        label: Text('年繳'),
+                      ),
+                    ],
+                    selected: {billingCycle},
+                    onSelectionChanged: busy
+                        ? null
+                        : (value) => setState(() => billingCycle = value.first),
+                  ),
+                ),
+              ),
+              const Divider(),
+              _FieldRow(
+                icon: Icons.event_repeat_rounded,
+                label: '下次扣款日（可選）',
+                value: nextBillingAt == null
+                    ? '未提供'
+                    : formatTaipeiDateTime(nextBillingAt!, includeYear: true),
+                trailing: nextBillingAt == null
+                    ? null
+                    : IconButton(
+                        tooltip: '清除下次扣款日',
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => nextBillingAt = null),
+                        icon: const Icon(Icons.clear_rounded),
+                      ),
+                onTap: busy ? null : _pickNextBillingDate,
+              ),
+            ],
+            if (showIntent) ...[
+              const Divider(),
+              const SizedBox(height: FutureMintTokens.space3),
+              _ChoiceGroup<SpendingIntent>(
+                label: isAi ? 'AI 需要／想要建議' : '需要／想要分類',
+                hint:
+                    widget.draft.intentReason ??
+                    (isAi ? 'AI 無法確定當時情境，最後由你決定。' : '依照當時的情境選擇，也可以先保留不確定。'),
+                value: spendingIntent,
+                enabled: !busy,
+                options: const [
+                  (SpendingIntent.need, '需要', Icons.push_pin_outlined),
+                  (SpendingIntent.want, '想要', Icons.favorite_border_rounded),
+                  (SpendingIntent.uncertain, '不確定', Icons.help_outline_rounded),
+                ],
+                onChanged: (value) => setState(() => spendingIntent = value),
+              ),
+              const SizedBox(height: FutureMintTokens.space2),
+              const Divider(),
+              InkWell(
+                key: const Key('draft-more-toggle'),
+                onTap: () => setState(() => moreOpen = !moreOpen),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '更多（分帳）',
+                          style: theme.textTheme.labelLarge,
+                        ),
+                      ),
+                      Icon(
+                        moreOpen
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (moreOpen) ...[
+                SwitchListTile(
+                  key: const Key('split-toggle'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('這筆需要分帳'),
+                  subtitle: const Text('系統會以確定性算式重算你的負擔'),
+                  value: splitEnabled,
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() => splitEnabled = value),
+                ),
+                if (splitEnabled) ...[
+                  DropdownButtonFormField<int>(
+                    key: const Key('draft-participants'),
+                    initialValue: participants,
+                    decoration: InputDecoration(
+                      labelText: '分帳人數',
+                      errorText: participantsError,
+                    ),
+                    items: [
+                      for (var count = 2; count <= 20; count += 1)
+                        DropdownMenuItem(value: count, child: Text('$count 人')),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() {
+                                participants = value;
+                                participantsError = null;
+                              });
+                            }
+                          },
+                  ),
+                  const SizedBox(height: FutureMintTokens.space2),
+                  Text(
+                    amount == null || amount <= 0 || participants == null
+                        ? '填好金額與人數後會顯示你的負擔。'
+                        : '你的負擔約為 ${formatTwd((amount / participants!).round())}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+              ],
+            ],
+            if (!widget.editing && !widget.unconfirmed)
+              Padding(
+                padding: const EdgeInsets.only(top: FutureMintTokens.space3),
+                child: Text(
+                  isAi ? '解析不會自動存檔；這次修正不會自動拿去訓練 AI。' : '按下確認儲存後才會保存。',
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+            if (widget.onDiscard != null && !widget.unconfirmed)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: InlineLink(
+                  key: const Key('draft-discard'),
+                  onPressed: busy ? null : widget.onDiscard,
+                  icon: Icons.delete_outline_rounded,
+                  label: '捨棄這筆',
+                ),
+              ),
+            if (widget.showSubmitButton) ...[
+              const SizedBox(height: FutureMintTokens.space4),
+              FilledButton(
+                key: const Key('draft-submit'),
+                onPressed: widget.busy ? null : submit,
+                child: Text(
+                  widget.editing
+                      ? '儲存變更'
+                      : widget.unconfirmed
+                      ? '再次確認'
+                      : '確認儲存',
+                ),
               ),
             ],
           ],
-          const SizedBox(height: FutureMintTokens.space5),
-          FilledButton.icon(
-            onPressed: widget.busy ? null : _submit,
-            icon: const Icon(Icons.check_rounded),
-            label: Text(widget.editing ? '儲存變更' : '確認並記下'),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
+
+int? _validParticipants(SplitDetails? split) {
+  final count = split?.participants ?? 2;
+  return count >= 2 && count <= 20 ? count : null;
+}
+
+InputDecoration _plainDecoration(String hint) => InputDecoration(
+  hintText: hint,
+  filled: false,
+  isDense: true,
+  border: InputBorder.none,
+  enabledBorder: InputBorder.none,
+  focusedBorder: InputBorder.none,
+  disabledBorder: InputBorder.none,
+  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+);
 
 String _eventTypeLabel(MoneyEventType type) => switch (type) {
   MoneyEventType.income => '收入',
   MoneyEventType.expense => '支出',
   MoneyEventType.subscription => '訂閱',
+};
+
+IconData _eventTypeIcon(MoneyEventType type) => switch (type) {
+  MoneyEventType.income => Icons.south_west_rounded,
+  MoneyEventType.expense => Icons.north_east_rounded,
+  MoneyEventType.subscription => Icons.autorenew_rounded,
 };
 
 MoneyCategory _normalizedCategory(
@@ -528,36 +572,166 @@ String _missingFieldLabel(String field) => switch (field) {
   _ => '其他內容',
 };
 
-/// Read-only date value styled like the neighbouring outlined text fields.
-class _DateField extends StatelessWidget {
-  const _DateField({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.onTap,
-    this.trailing,
-  });
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-  final Widget? trailing;
+class _Label extends StatelessWidget {
+  const _Label(this.text, this.theme);
+  final String text;
+  final ThemeData theme;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: onTap != null,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(FutureMintTokens.radiusSmall),
-      child: InputDecorator(
-        isEmpty: false,
-        decoration: InputDecoration(
-          labelText: label,
-          enabled: onTap != null,
-          suffixIcon: trailing ?? const Icon(Icons.calendar_month_outlined),
-        ),
-        child: Text(value),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: FutureMintTokens.space2),
+    child: Text(
+      text,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        fontWeight: FontWeight.w700,
       ),
     ),
   );
+}
+
+/// A labelled single choice. Wide cells use a segmented control; narrow
+/// screens and large text fall back to wrapping chips whose selected state is
+/// marked with a check icon, not only a colour.
+class _ChoiceGroup<T> extends StatelessWidget {
+  const _ChoiceGroup({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    required this.enabled,
+    this.hint,
+  });
+
+  final String label;
+  final String? hint;
+  final T value;
+  final bool enabled;
+  final List<(T, String, IconData)> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            constraints.maxWidth < 330 || FutureMintTokens.largeText(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Label(label, theme),
+            if (hint != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: FutureMintTokens.space2),
+                child: Text(hint!, style: theme.textTheme.bodySmall),
+              ),
+            if (compact)
+              Wrap(
+                spacing: FutureMintTokens.space2,
+                runSpacing: FutureMintTokens.space1,
+                children: [
+                  for (final option in options)
+                    ChoiceChip(
+                      avatar: Icon(
+                        value == option.$1
+                            ? Icons.check_circle_rounded
+                            : option.$3,
+                        size: 18,
+                      ),
+                      label: Text(option.$2),
+                      selected: value == option.$1,
+                      onSelected: enabled ? (_) => onChanged(option.$1) : null,
+                    ),
+                ],
+              )
+            else
+              SegmentedButton<T>(
+                segments: [
+                  for (final option in options)
+                    ButtonSegment(value: option.$1, label: Text(option.$2)),
+                ],
+                selected: {value},
+                onSelectionChanged: enabled
+                    ? (selection) => onChanged(selection.first)
+                    : null,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One aligned settings row: icon, label, then either a value or a field.
+class _FieldRow extends StatelessWidget {
+  const _FieldRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.value,
+    this.field,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final Widget? field;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final stacked = FutureMintTokens.largeText(context);
+    final labelText = Text(label, style: theme.textTheme.bodyMedium);
+    final content = value != null
+        ? Text(
+            value!,
+            textAlign: stacked ? TextAlign.start : TextAlign.end,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          )
+        : field!;
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: FutureMintTokens.space1),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: muted),
+            const SizedBox(width: FutureMintTokens.space3),
+            if (stacked)
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [labelText, content],
+                ),
+              )
+            else ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: labelText,
+              ),
+              const SizedBox(width: FutureMintTokens.space3),
+              Expanded(child: content),
+            ],
+            if (trailing != null)
+              trailing!
+            else if (onTap != null)
+              Icon(Icons.chevron_right_rounded, color: muted),
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      child: InkWell(onTap: onTap, child: row),
+    );
+  }
 }

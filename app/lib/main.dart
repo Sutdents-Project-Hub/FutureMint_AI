@@ -12,10 +12,11 @@ import 'data/api_repository.dart';
 import 'data/guest_repository.dart';
 import 'design/theme.dart';
 import 'state/session_controller.dart';
+import 'state/theme_preference.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const FutureMintBootstrap());
+  runApp(FutureMintBootstrap(themePreference: await ThemePreference.load()));
 }
 
 Future<SessionController> _createSession() async {
@@ -33,8 +34,13 @@ Future<SessionController> _createSession() async {
 }
 
 class FutureMintBootstrap extends StatefulWidget {
-  const FutureMintBootstrap({super.key, this.sessionFactory = _createSession});
+  const FutureMintBootstrap({
+    super.key,
+    this.themePreference,
+    this.sessionFactory = _createSession,
+  });
 
+  final ThemePreference? themePreference;
   final Future<SessionController> Function() sessionFactory;
 
   @override
@@ -48,6 +54,7 @@ class _FutureMintBootstrapState extends State<FutureMintBootstrap> {
   Future<SessionController> _load() async {
     final session = await widget.sessionFactory();
     if (mounted) {
+      session.themePreference ??= widget.themePreference;
       _session = session;
       unawaited(session.start());
     } else {
@@ -70,6 +77,7 @@ class _FutureMintBootstrapState extends State<FutureMintBootstrap> {
       return MaterialApp(
         title: 'FutureMint AI',
         debugShowCheckedModeBanner: false,
+        themeMode: widget.themePreference?.mode,
         theme: FutureMintTheme.light(),
         darkTheme: FutureMintTheme.dark(),
         locale: const Locale('zh', 'TW'),
@@ -108,7 +116,7 @@ class _FutureMintBootstrapState extends State<FutureMintBootstrap> {
                           ),
                         ],
                       )
-                    : const CircularProgressIndicator(),
+                    : const StartupBrand(),
               ),
             ),
           ),

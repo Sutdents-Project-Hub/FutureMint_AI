@@ -97,40 +97,36 @@ class AccountSafetyActions extends StatelessWidget {
               Text('支援與隱私', style: theme.textTheme.titleSmall),
               const SizedBox(height: FutureMintTokens.space1),
               const PrivacySupportLinks(),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => showSupportBot(context),
-                  icon: const Icon(Icons.support_agent),
-                  label: const Text('使用說明與協助'),
-                ),
+              InlineLink(
+                onPressed: () => showSupportBot(context),
+                icon: Icons.help_outline_rounded,
+                label: '使用說明與協助',
               ),
             ],
           ),
         ),
-        const SizedBox(height: FutureMintTokens.space3),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FutureMintTokens.space2,
-          ),
-          child: Text('帳號安全', style: theme.textTheme.titleSmall),
-        ),
-        TextButton.icon(
-          onPressed: session.busy ? null : session.logout,
-          icon: const Icon(Icons.logout),
-          label: const Text('登出'),
-          style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-        ),
-        const Divider(height: FutureMintTokens.space2),
-        TextButton.icon(
-          onPressed: session.busy || !session.hasActiveToken
-              ? null
-              : () => showSessionDeleteAccount(context, session),
-          icon: const Icon(Icons.delete_outline),
-          label: const Text('刪除這個帳號'),
-          style: TextButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            foregroundColor: FutureMintTokens.dangerInk(context),
+        const SizedBox(height: FutureMintTokens.cardGap),
+        SoftCard(
+          borderWidth: 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('帳號安全', style: theme.textTheme.titleSmall),
+              const SizedBox(height: FutureMintTokens.space1),
+              InlineLink(
+                onPressed: session.busy ? null : session.logout,
+                icon: Icons.logout,
+                label: '登出',
+              ),
+              InlineLink(
+                onPressed: session.busy || !session.hasActiveToken
+                    ? null
+                    : () => showSessionDeleteAccount(context, session),
+                icon: Icons.delete_outline,
+                label: '刪除這個帳號',
+                color: FutureMintTokens.dangerInk(context),
+              ),
+            ],
           ),
         ),
       ],

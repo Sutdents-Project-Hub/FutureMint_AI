@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/future_mint_repository.dart';
 import '../core/models.dart';
+import '../core/ai_settings.dart';
 import '../core/launch_models.dart';
 
 class ApiException implements Exception {
@@ -25,6 +26,7 @@ class ApiException implements Exception {
 class ApiRepository
     implements
         FutureMintRepository,
+        AiSettingsRepository,
         LaunchRepository,
         ControlledEducationRepository {
   ApiRepository({
@@ -79,6 +81,7 @@ class ApiRepository
       final ai =
           path == 'captures/parse' ||
           path == 'coach/chat' ||
+          path.startsWith('ai/credentials/') ||
           path == 'lessons/generate' ||
           path == 'learning-plan';
       response = await request.timeout(
@@ -100,57 +103,145 @@ class ApiRepository
       );
     }
 
+    if (path == 'ai/settings' && response.statusCode == 404) return null;
     Map<String, dynamic> decoded;
     try {
       decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    } on FormatException {
-      throw const ApiException(
-        code: 'invalid_response',
-        message: '服務回覆格式異常，請稍後再試。',
-        retryable: true,
-      );
+    } catch (_) {
+      throw _invalidResponse;
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      final code = decoded['code'] as String? ?? 'request_failed';
+      final settings = path.startsWith('ai/');
       throw ApiException(
-        code: decoded['code'] as String? ?? 'request_failed',
+        code: response.statusCode == 401 ? 'unauthorized' : code,
         message: response.statusCode == 401
             ? '登入已過期，請重新登入。'
+            : settings
+            ? aiErrorMessage(code) ?? '無法更新 AI 設定，請稍後再試。'
             : decoded['message'] as String? ?? '目前無法完成請求。',
-        retryable:
-            response.statusCode >= 500 ||
-            (decoded['retryable'] as bool? ?? false),
+        retryable: decoded['retryable'] as bool? ?? response.statusCode >= 500,
       );
     }
     return decoded['data'];
   }
 
+  static const _invalidResponse = ApiException(
+    code: 'invalid_response',
+    message: '服務回覆格式異常，請稍後再試。',
+    retryable: true,
+  );
+
+  /// Sends a request and reads its answer. An answer that cannot be read is
+  /// reported as such: the server may have applied the request already, so it
+  /// must never look like an input the device refused to send.
+  Future<T> _typed<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw _invalidResponse;
+    }
+  }
+
   @override
-  Future<UserProfile> getProfile() async => UserProfile.fromJson(
-    await _send('GET', 'profile') as Map<String, dynamic>,
+  Future<AiSettings?> getAiSettings() => _typed(() async {
+    final data = await _send('GET', 'ai/settings');
+    return data == null ? null : AiSettings.fromJson(data as JsonMap);
+  });
+
+  String _credentialPath(String id) {
+    if (!aiProviderIds.contains(id)) throw const FormatException('請選擇支援的供應商。');
+    return 'ai/credentials/$id';
+  }
+
+  @override
+  Future<AiSettings> selectAiSource(String? provider) => _typed(
+    () async => AiSettings.fromJson(
+      await _send(
+            'PUT',
+            'ai/settings/source',
+            body: {
+              'source': provider == null ? 'system' : 'own',
+              'provider': ?provider,
+            },
+          )
+          as JsonMap,
+    ),
+  );
+  @override
+  Future<AiSettings> saveCredential(
+    String provider,
+    String model, {
+    String? apiKey,
+  }) async {
+    if (apiKey != null && !validAiKey(apiKey)) {
+      throw const FormatException('請檢查金鑰格式。');
+    }
+    return await _typed(
+      () async => AiSettings.fromJson(
+        await _send(
+              'PUT',
+              _credentialPath(provider),
+              body: {
+                if (apiKey != null) 'apiKey': apiKey.trim(),
+                'model': model,
+              },
+            )
+            as JsonMap,
+      ),
+    );
+  }
+
+  @override
+  Future<AiSettings> testCredential(String provider) => _typed(
+    () async => AiSettings.fromJson(
+      await _send('POST', '${_credentialPath(provider)}/test') as JsonMap,
+    ),
+  );
+  @override
+  Future<AiSettings> removeCredential(String provider) => _typed(
+    () async => AiSettings.fromJson(
+      await _send('DELETE', _credentialPath(provider)) as JsonMap,
+    ),
   );
 
   @override
-  Future<UserProfile> updateProfile(UserProfile profile) async =>
-      UserProfile.fromJson(
-        await _send('PUT', 'profile', body: profile.toJson())
-            as Map<String, dynamic>,
-      );
-
-  @override
-  Future<List<MoneyEvent>> listMoneyEvents() async =>
-      (await _send('GET', 'money-events') as List<dynamic>)
-          .map((item) => MoneyEvent.fromJson(item as Map<String, dynamic>))
-          .toList();
-
-  @override
-  Future<DashboardSummary> getDashboard() async => DashboardSummary.fromJson(
-    await _send('GET', 'dashboard') as Map<String, dynamic>,
+  Future<UserProfile> getProfile() => _typed(
+    () async => UserProfile.fromJson(
+      await _send('GET', 'profile') as Map<String, dynamic>,
+    ),
   );
 
   @override
-  Future<FinancialInsights> getInsights() async => FinancialInsights.fromJson(
-    await _send('GET', 'insights') as Map<String, dynamic>,
+  Future<UserProfile> updateProfile(UserProfile profile) => _typed(
+    () async => UserProfile.fromJson(
+      await _send('PUT', 'profile', body: profile.toJson())
+          as Map<String, dynamic>,
+    ),
+  );
+
+  @override
+  Future<List<MoneyEvent>> listMoneyEvents() => _typed(
+    () async => (await _send('GET', 'money-events') as List<dynamic>)
+        .map((item) => MoneyEvent.fromJson(item as Map<String, dynamic>))
+        .toList(),
+  );
+
+  @override
+  Future<DashboardSummary> getDashboard() => _typed(
+    () async => DashboardSummary.fromJson(
+      await _send('GET', 'dashboard') as Map<String, dynamic>,
+    ),
+  );
+
+  @override
+  Future<FinancialInsights> getInsights() => _typed(
+    () async => FinancialInsights.fromJson(
+      await _send('GET', 'insights') as Map<String, dynamic>,
+    ),
   );
 
   @override
@@ -187,36 +278,38 @@ class ApiRepository
     if (amount == null || amount <= 0) {
       throw const FormatException('請先補上正確金額。');
     }
-    return MoneyEvent.fromJson(
-      await _send(
-            'POST',
-            'money-events',
-            body: {
-              'type': draft.type.name,
-              'amountMinor': amount,
-              'currency': 'TWD',
-              'category': draft.category.name,
-              if (draft.merchant != null) 'merchant': draft.merchant,
-              'occurredAt': _apiDateTime(draft.occurredAt),
-              if (draft.recurrence != null)
-                'recurrence': {
-                  'billingCycle': draft.recurrence!.billingCycle.name,
-                  if (draft.recurrence!.nextBillingAt != null)
-                    'nextBillingAt': _apiDateTime(
-                      draft.recurrence!.nextBillingAt!,
-                    ),
-                },
-              if (draft.split != null) 'split': draft.split!.toJson(),
-              if (draft.spendingIntent != null)
-                'spendingIntent': draft.spendingIntent!.name,
-              if (draft.intentReason != null)
-                'intentReason': draft.intentReason,
-              if (draft.source == CaptureSource.manual) 'source': 'manual',
-              'confirmed': true,
-              'idempotencyKey': idempotencyKey,
-            },
-          )
-          as Map<String, dynamic>,
+    return await _typed(
+      () async => MoneyEvent.fromJson(
+        await _send(
+              'POST',
+              'money-events',
+              body: {
+                'type': draft.type.name,
+                'amountMinor': amount,
+                'currency': 'TWD',
+                'category': draft.category.name,
+                if (draft.merchant != null) 'merchant': draft.merchant,
+                'occurredAt': _apiDateTime(draft.occurredAt),
+                if (draft.recurrence != null)
+                  'recurrence': {
+                    'billingCycle': draft.recurrence!.billingCycle.name,
+                    if (draft.recurrence!.nextBillingAt != null)
+                      'nextBillingAt': _apiDateTime(
+                        draft.recurrence!.nextBillingAt!,
+                      ),
+                  },
+                if (draft.split != null) 'split': draft.split!.toJson(),
+                if (draft.spendingIntent != null)
+                  'spendingIntent': draft.spendingIntent!.name,
+                if (draft.intentReason != null)
+                  'intentReason': draft.intentReason,
+                if (draft.source == CaptureSource.manual) 'source': 'manual',
+                'confirmed': true,
+                'idempotencyKey': idempotencyKey,
+              },
+            )
+            as Map<String, dynamic>,
+      ),
     );
   }
 
@@ -252,61 +345,19 @@ class ApiRepository
   Future<MoneyEvent> updateMoneyEvent(
     String eventId,
     CaptureDraft draft,
-  ) async => MoneyEvent.fromJson(
-    await _send('PUT', 'money-events/$eventId', body: _moneyEventPayload(draft))
-        as Map<String, dynamic>,
-  );
+  ) async {
+    final body = _moneyEventPayload(draft);
+    return _typed(
+      () async => MoneyEvent.fromJson(
+        await _send('PUT', 'money-events/$eventId', body: body)
+            as Map<String, dynamic>,
+      ),
+    );
+  }
 
   @override
   Future<void> deleteMoneyEvent(String eventId) async {
     await _send('DELETE', 'money-events/$eventId');
-  }
-
-  @override
-  Future<SubscriptionComparison?> compareSubscriptions() async {
-    final collection = await getSubscriptions();
-    final active = collection.items.where((s) => s.active).lastOrNull;
-    final legacy = [...collection.legacyCandidates]
-      ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
-    final current = legacy.firstOrNull;
-    if (active == null && current == null) return null;
-    final json =
-        await _send(
-              'POST',
-              'subscriptions/compare',
-              body: {
-                'currentName': active?.name ?? current!.merchant ?? '未命名訂閱',
-                'currentPriceMinor':
-                    active?.amountMinor ?? current!.effectiveAmountMinor,
-                'currentBillingCycle':
-                    active?.billingCycle.name ??
-                    current!.recurrence?.billingCycle.name ??
-                    'monthly',
-                'members': active != null
-                    ? 1
-                    : current!.split?.participants ?? 1,
-                'isStudent': true,
-              },
-            )
-            as Map<String, dynamic>;
-    return SubscriptionComparison(
-      currentName: json['currentName'] as String,
-      currentMonthlyCostMinor: json['currentMonthlyCostMinor'] as int,
-      options: (json['options'] as List<dynamic>).map((item) {
-        final option = item as Map<String, dynamic>;
-        return SubscriptionOption(
-          id: option['id'] as String,
-          name: option['name'] as String,
-          monthlyCostMinor: option['monthlyCostMinor'] as int,
-          userMonthlyCostMinor: option['userMonthlyCostMinor'] as int,
-          monthlySavingsMinor: option['monthlySavingsMinor'] as int?,
-          eligible: option['eligible'] as bool,
-          eligibilityMessage: option['eligibilityMessage'] as String,
-          sourceType: option['sourceType'] as String,
-        );
-      }).toList(),
-      disclaimer: json['disclaimer'] as String,
-    );
   }
 
   @override
@@ -321,32 +372,39 @@ class ApiRepository
   @override
   Future<Lesson> generateLesson() async {
     try {
-      return Lesson.fromJson(
-        await _send('GET', 'lessons/current') as Map<String, dynamic>,
+      return await _typed(
+        () async => Lesson.fromJson(
+          await _send('GET', 'lessons/current') as Map<String, dynamic>,
+        ),
       );
     } on ApiException catch (error) {
       if (error.code != 'lesson_not_found') rethrow;
-      return Lesson.fromJson(
-        await _send('POST', 'lessons/generate', body: const {})
-            as Map<String, dynamic>,
+      return await _typed(
+        () async => Lesson.fromJson(
+          await _send('POST', 'lessons/generate', body: const {})
+              as Map<String, dynamic>,
+        ),
       );
     }
   }
 
   @override
-  Future<Lesson> completeLesson(Lesson lesson, String selectedOption) async =>
-      Lesson.fromJson(
-        await _send(
-              'PATCH',
-              'lessons/${lesson.id}',
-              body: {'selectedOption': selectedOption},
-            )
-            as Map<String, dynamic>,
-      );
+  Future<Lesson> completeLesson(Lesson lesson, String selectedOption) => _typed(
+    () async => Lesson.fromJson(
+      await _send(
+            'PATCH',
+            'lessons/${lesson.id}',
+            body: {'selectedOption': selectedOption},
+          )
+          as Map<String, dynamic>,
+    ),
+  );
 
   @override
-  Future<LearningPlan> getLearningPlan() async => LearningPlan.fromJson(
-    await _send('GET', 'learning-plan') as Map<String, dynamic>,
+  Future<LearningPlan> getLearningPlan() => _typed(
+    () async => LearningPlan.fromJson(
+      await _send('GET', 'learning-plan') as Map<String, dynamic>,
+    ),
   );
 
   @override
@@ -354,17 +412,19 @@ class ApiRepository
     required int monthlyContributionMinor,
     required int years,
     required double annualRatePercent,
-  }) async => FutureSeedPreview.fromJson(
-    await _send(
-          'POST',
-          'future-seed/preview',
-          body: {
-            'monthlyContributionMinor': monthlyContributionMinor,
-            'years': years,
-            'annualRatePercent': annualRatePercent,
-          },
-        )
-        as Map<String, dynamic>,
+  }) => _typed(
+    () async => FutureSeedPreview.fromJson(
+      await _send(
+            'POST',
+            'future-seed/preview',
+            body: {
+              'monthlyContributionMinor': monthlyContributionMinor,
+              'years': years,
+              'annualRatePercent': annualRatePercent,
+            },
+          )
+          as Map<String, dynamic>,
+    ),
   );
 
   @override
@@ -372,17 +432,19 @@ class ApiRepository
     required int initialAmountMinor,
     required int monthlyContributionMinor,
     required int years,
-  }) async => InvestmentSimulation.fromJson(
-    await _send(
-          'POST',
-          'future-seed/simulate',
-          body: {
-            'initialAmountMinor': initialAmountMinor,
-            'monthlyContributionMinor': monthlyContributionMinor,
-            'years': years,
-          },
-        )
-        as Map<String, dynamic>,
+  }) => _typed(
+    () async => InvestmentSimulation.fromJson(
+      await _send(
+            'POST',
+            'future-seed/simulate',
+            body: {
+              'initialAmountMinor': initialAmountMinor,
+              'monthlyContributionMinor': monthlyContributionMinor,
+              'years': years,
+            },
+          )
+          as Map<String, dynamic>,
+    ),
   );
 
   @override
@@ -392,19 +454,21 @@ class ApiRepository
     String style = 'example',
     InvestmentScenarioId? scenarioId,
     int? selectedYear,
-  }) async => CoachReply.fromJson(
-    await _send(
-          'POST',
-          'coach/chat',
-          body: {
-            'topic': topic,
-            'question': question,
-            'style': style,
-            if (scenarioId != null) 'scenarioId': scenarioToJson(scenarioId),
-            'selectedYear': ?selectedYear,
-          },
-        )
-        as Map<String, dynamic>,
+  }) => _typed(
+    () async => CoachReply.fromJson(
+      await _send(
+            'POST',
+            'coach/chat',
+            body: {
+              'topic': topic,
+              'question': question,
+              'style': style,
+              if (scenarioId != null) 'scenarioId': scenarioToJson(scenarioId),
+              'selectedYear': ?selectedYear,
+            },
+          )
+          as Map<String, dynamic>,
+    ),
   );
 
   @override
@@ -416,26 +480,33 @@ class ApiRepository
   }
 
   @override
-  Future<FamilyOverview> createFamilyInvite() async => FamilyOverview.fromJson(
-    await _send('POST', 'family/invite') as Map<String, dynamic>,
+  Future<FamilyOverview> createFamilyInvite() => _typed(
+    () async => FamilyOverview.fromJson(
+      await _send('POST', 'family/invite') as Map<String, dynamic>,
+    ),
   );
 
   @override
-  Future<FamilyOverview> rotateFamilyInvite() async => FamilyOverview.fromJson(
-    await _send('POST', 'family/invite/rotate') as Map<String, dynamic>,
+  Future<FamilyOverview> rotateFamilyInvite() => _typed(
+    () async => FamilyOverview.fromJson(
+      await _send('POST', 'family/invite/rotate') as Map<String, dynamic>,
+    ),
   );
 
   @override
-  Future<FamilyOverview> revokeFamilyInvite() async => FamilyOverview.fromJson(
-    await _send('DELETE', 'family/invite') as Map<String, dynamic>,
+  Future<FamilyOverview> revokeFamilyInvite() => _typed(
+    () async => FamilyOverview.fromJson(
+      await _send('DELETE', 'family/invite') as Map<String, dynamic>,
+    ),
   );
 
   @override
-  Future<FamilyOverview> joinFamily(String inviteCode) async =>
-      FamilyOverview.fromJson(
-        await _send('POST', 'family/join', body: {'inviteCode': inviteCode})
-            as Map<String, dynamic>,
-      );
+  Future<FamilyOverview> joinFamily(String inviteCode) => _typed(
+    () async => FamilyOverview.fromJson(
+      await _send('POST', 'family/join', body: {'inviteCode': inviteCode})
+          as Map<String, dynamic>,
+    ),
+  );
 
   @override
   Future<void> leaveFamily() async {
@@ -443,13 +514,17 @@ class ApiRepository
   }
 
   @override
-  Future<MarketSnapshot> getMarketSnapshot() async => MarketSnapshot.fromJson(
-    await _send('GET', 'market/quotes') as Map<String, dynamic>,
+  Future<MarketSnapshot> getMarketSnapshot() => _typed(
+    () async => MarketSnapshot.fromJson(
+      await _send('GET', 'market/quotes') as Map<String, dynamic>,
+    ),
   );
 
   @override
-  Future<InvestmentLab> getInvestmentLab() async => InvestmentLab.fromJson(
-    await _send('GET', 'investment-lab') as Map<String, dynamic>,
+  Future<InvestmentLab> getInvestmentLab() => _typed(
+    () async => InvestmentLab.fromJson(
+      await _send('GET', 'investment-lab') as Map<String, dynamic>,
+    ),
   );
 
   @override
@@ -458,34 +533,46 @@ class ApiRepository
     required InvestmentOrderSide side,
     required int quantity,
     required String idempotencyKey,
-  }) async => InvestmentLab.fromJson(
-    await _send(
-          'POST',
-          'investment-lab/orders',
-          body: {
-            'symbol': symbol,
-            'side': side.name,
-            'quantity': quantity,
-            'idempotencyKey': idempotencyKey,
-          },
-        )
-        as Map<String, dynamic>,
+  }) => _typed(
+    () async => InvestmentLab.fromJson(
+      await _send(
+            'POST',
+            'investment-lab/orders',
+            body: {
+              'symbol': symbol,
+              'side': side.name,
+              'quantity': quantity,
+              'idempotencyKey': idempotencyKey,
+            },
+          )
+          as Map<String, dynamic>,
+    ),
   );
 
   @override
-  Future<PracticeDiceEvent> rollInvestmentDice({
-    required int rollIndex,
-  }) async => PracticeDiceEvent.fromJson(
-    await _send('POST', 'investment-lab/dice', body: {'rollIndex': rollIndex})
-        as Map<String, dynamic>,
-  );
+  Future<PracticeDiceEvent> rollInvestmentDice({required int rollIndex}) =>
+      _typed(
+        () async => PracticeDiceEvent.fromJson(
+          await _send(
+                'POST',
+                'investment-lab/dice',
+                body: {'rollIndex': rollIndex},
+              )
+              as Map<String, dynamic>,
+        ),
+      );
 
   @override
-  Future<MoneyEventPage> listMoneyEventPage({String? cursor}) async {
+  Future<MoneyEventPage> listMoneyEventPage({
+    String? cursor,
+    MoneyEventType? type,
+  }) async {
     final j =
         await _send(
               'GET',
-              'money-events?limit=50${cursor == null ? '' : '&cursor=${Uri.encodeQueryComponent(cursor)}'}',
+              'money-events?limit=50'
+                  '${type == null ? '' : '&type=${type.name}'}'
+                  '${cursor == null ? '' : '&cursor=${Uri.encodeQueryComponent(cursor)}'}',
             )
             as Map<String, dynamic>;
     return MoneyEventPage(
@@ -516,19 +603,21 @@ class ApiRepository
     String? legacyPaymentId,
     CaptureDraft? initialPayment,
   }) async {
-    await _send(
-      'POST',
-      'subscriptions',
-      body: {
-        ...input.toJson(),
-        'idempotencyKey': idempotencyKey,
-        'legacyPaymentId': ?legacyPaymentId,
-        if (initialPayment != null)
-          'initialPayment': {
-            ..._moneyEventPayload(initialPayment),
-            'idempotencyKey': 'subscription-payment-${initialPayment.draftId}',
-          },
-      },
+    final body = {
+      ...input.toJson(),
+      'idempotencyKey': idempotencyKey,
+      'legacyPaymentId': ?legacyPaymentId,
+      if (initialPayment != null)
+        'initialPayment': {
+          ..._moneyEventPayload(initialPayment),
+          'idempotencyKey': 'subscription-payment-${initialPayment.draftId}',
+        },
+    };
+    await _typed(
+      () async => ActiveSubscription.fromJson(
+        await _send('POST', 'subscriptions', body: body)
+            as Map<String, dynamic>,
+      ),
     );
   }
 

@@ -62,7 +62,7 @@ class SubscriptionReminders {
   Future<void> _queue = Future<void>.value();
   Future<void> _binding = Future<void>.value();
   void Function(String owner)? onOpen;
-  Future<void> bind(String? owner) async {
+  Future<void> bind(String? owner, {String? forget}) async {
     _owner = owner;
     final generation = ++_generation;
     enabled = false;
@@ -80,6 +80,7 @@ class SubscriptionReminders {
       final state = await _channel.invokeMapMethod<String, dynamic>('bind', {
         'owner': owner,
         'generation': generation,
+        'forget': ?forget,
       });
       if (generation != _generation) return;
       enabled = state?['enabled'] == true;
@@ -164,5 +165,8 @@ class SubscriptionReminders {
     });
   }
 
-  Future<void> clear() => bind(null);
+  /// Unbinds the account. [forget] names a deleted account, whose reminder
+  /// choice is dropped as well so no identifier stays on the device. It may
+  /// have been unbound earlier, for example in read-only mode.
+  Future<void> clear({String? forget}) => bind(null, forget: forget);
 }

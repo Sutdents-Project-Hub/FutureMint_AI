@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
+import '../../shared/app_page.dart';
+import '../../shared/status_notices.dart';
 import '../../state/app_controller.dart';
+import 'coach_chat_card.dart';
 
 class LearningScreen extends StatefulWidget {
   const LearningScreen({super.key});
@@ -14,25 +18,13 @@ class LearningScreen extends StatefulWidget {
 }
 
 class _LearningScreenState extends State<LearningScreen> {
-  final _questionController = TextEditingController();
-  String _topic = 'general';
-  String _style = 'example';
-
-  @override
-  void dispose() {
-    _questionController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _ask(AppController controller) async {
-    final question = _questionController.text.trim();
-    if (question.isEmpty) return;
-    await controller.askLearningCoach(
-      topic: _topic,
-      question: question,
-      style: _style,
-    );
-  }
+  static const _coachTopics = <String, String>{
+    'general': '金錢困擾',
+    'spending': '需要與想要',
+    'subscription': '訂閱檢查',
+    'compound': '複利存錢',
+    'risk': '波動風險',
+  };
 
   @override
   void initState() {
@@ -45,381 +37,680 @@ class _LearningScreenState extends State<LearningScreen> {
     });
   }
 
+  Future<void> _refresh(AppController controller) async {
+    await controller.loadLesson();
+    if (mounted) await controller.loadLearningPlan();
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
     final lesson = controller.lesson;
     final plan = controller.learningPlan;
-    final gutter = FutureMintTokens.pageGutter(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        FutureMintTokens.space5,
-        gutter,
-        FutureMintTokens.space7,
-      ),
-      child: ResponsivePageCanvas(
-        compactMaxWidth: FutureMintTokens.contentReading,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const PageHeading(
-                  kicker: '三分鐘微課',
-                  title: '練一個真正用得到的金錢選擇',
-                  description: '內容依合成紀錄挑選，重點是看懂選擇，不是考試。',
-                  accent: FutureMintTokens.lavenderInk,
-                ),
-                const SizedBox(height: FutureMintTokens.space1),
-                if (plan != null) ...[
-                  _LearningPlanCard(plan: plan),
-                  const SizedBox(height: FutureMintTokens.space5),
-                ],
-                _LearningCoachCard(
-                  questionController: _questionController,
-                  topic: _topic,
-                  style: _style,
-                  reply: controller.learningCoachReply,
-                  busy: controller.busy,
-                  onTopicChanged: (value) => setState(() => _topic = value),
-                  onStyleChanged: (value) => setState(() => _style = value),
-                  onAsk: () => _ask(controller),
-                ),
-                const SizedBox(height: FutureMintTokens.space5),
-                if (lesson == null)
-                  SoftCard(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? FutureMintTokens.darkSurfaceRaised
-                        : FutureMintTokens.lavenderSoft,
-                    child: controller.busy
-                        ? const Row(
-                            children: [
-                              SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                              SizedBox(width: FutureMintTokens.space3),
-                              Expanded(child: Text('正在準備個人化微課…')),
-                            ],
-                          )
-                        : FilledButton.tonalIcon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.primaryContainer,
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.onPrimaryContainer,
-                            ),
-                            onPressed: controller.loadLesson,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('重新載入微課'),
-                          ),
-                  )
-                else
-                  _LessonContent(lesson: lesson, controller: controller),
-              ],
-            ),
-          ],
+
+    return AppPage(
+      title: '學習',
+      root: true,
+      onRefresh: () => _refresh(controller),
+      children: [
+        if (AiConsentNotice.shouldShow(controller)) ...[
+          const AiConsentNotice(),
+          const SizedBox(height: FutureMintTokens.cardGap),
+        ],
+        _TodayLessonCard(lesson: lesson, controller: controller),
+        const SizedBox(height: FutureMintTokens.sectionGap),
+        _LearningPlanCard(
+          plan: plan,
+          completedLesson: lesson?.selectedOption == null ? null : lesson,
         ),
-      ),
+        const SizedBox(height: FutureMintTokens.sectionGap),
+        CoachChatCard(
+          key: const Key('learning-coach-card'),
+          questionFieldKey: const Key('learning-coach-question'),
+          sendButtonKey: const Key('ask-learning-coach'),
+          replyKey: const Key('learning-coach-reply'),
+          topics: _coachTopics,
+          initialTopic: 'general',
+          hintText: '例如：月底常不夠用，先調整哪一類比較好？',
+          reply: controller.learningCoachReply,
+          busy: controller.busy,
+          onAsk: (topic, question, style) => controller.askLearningCoach(
+            topic: topic,
+            question: question,
+            style: style,
+          ),
+        ),
+        const SizedBox(height: FutureMintTokens.sectionGap),
+        Text(
+          '教學內容僅供理財教育，AI 可能出錯，不構成投資建議。',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     );
   }
 }
 
-class _LearningCoachCard extends StatelessWidget {
-  const _LearningCoachCard({
-    required this.questionController,
-    required this.topic,
-    required this.style,
-    required this.reply,
-    required this.busy,
-    required this.onTopicChanged,
-    required this.onStyleChanged,
-    required this.onAsk,
-  });
+class _TodayLessonCard extends StatefulWidget {
+  const _TodayLessonCard({required this.lesson, required this.controller});
 
-  final TextEditingController questionController;
-  final String topic;
-  final String style;
-  final CoachReply? reply;
-  final bool busy;
-  final ValueChanged<String> onTopicChanged;
-  final ValueChanged<String> onStyleChanged;
-  final VoidCallback onAsk;
-
-  static const topics = <String, String>{
-    'general': '我最近的金錢困擾',
-    'spending': '需要與想要',
-    'subscription': '訂閱檢查',
-    'compound': '複利與存錢',
-    'risk': '波動與風險',
-  };
-
-  static const styles = <String, String>{
-    'brief': '一句話重點',
-    'example': '生活例子',
-    'steps': '一步一步',
-  };
+  final Lesson? lesson;
+  final AppController controller;
 
   @override
-  Widget build(BuildContext context) => SoftCard(
-    key: const Key('learning-coach-card'),
-    color: Theme.of(context).brightness == Brightness.dark
-        ? FutureMintTokens.darkSurfaceRaised
-        : FutureMintTokens.mintSoft,
-    borderWidth: 1,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.forum_outlined),
-            const SizedBox(width: FutureMintTokens.space2),
-            Expanded(
-              child: Text(
-                '問問你的理財教練',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space2),
-        const Text('不一定要選固定題目，也可以直接描述你現在遇到的情況。'),
-        const SizedBox(height: FutureMintTokens.space3),
-        Text('你想聊什麼？', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: FutureMintTokens.space2),
-        Wrap(
-          spacing: FutureMintTokens.space2,
-          runSpacing: FutureMintTokens.space2,
-          children: [
-            for (final entry in topics.entries)
-              ChoiceChip(
-                label: Text(entry.value),
-                selected: topic == entry.key,
-                onSelected: (_) => onTopicChanged(entry.key),
-              ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        TextField(
-          key: const Key('learning-coach-question'),
-          controller: questionController,
-          maxLength: 300,
-          minLines: 2,
-          maxLines: 4,
-          textInputAction: TextInputAction.newline,
-          decoration: const InputDecoration(
-            labelText: '自由輸入你的問題',
-            hintText: '例如：我常常月底不夠用，該先調整哪一類？',
-            helperText: '請不要輸入姓名、帳號、卡號或其他可識別資料。',
-            helperMaxLines: 2,
-          ),
-        ),
-        const SizedBox(height: FutureMintTokens.space2),
-        Text('希望怎麼解釋？', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: FutureMintTokens.space2),
-        Wrap(
-          spacing: FutureMintTokens.space2,
-          runSpacing: FutureMintTokens.space2,
-          children: [
-            for (final entry in styles.entries)
-              ChoiceChip(
-                label: Text(entry.value),
-                selected: style == entry.key,
-                onSelected: (_) => onStyleChanged(entry.key),
-              ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: questionController,
-          builder: (context, value, _) => FilledButton.icon(
-            key: const Key('ask-learning-coach'),
-            onPressed: busy || value.text.trim().isEmpty ? null : onAsk,
-            icon: const Icon(Icons.auto_awesome_outlined),
-            label: const Text('請教 AI'),
-          ),
-        ),
-        if (reply != null) ...[
-          const SizedBox(height: FutureMintTokens.space4),
-          SoftCard(
-            key: const Key('learning-coach-reply'),
-            padding: const EdgeInsets.all(FutureMintTokens.space4),
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF393368)
-                : FutureMintTokens.lavenderSoft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(reply!.answer),
-                const SizedBox(height: FutureMintTokens.space3),
-                Text(
-                  '帶走一句話：${reply!.takeaway}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: FutureMintTokens.space3),
-                Wrap(
-                  spacing: FutureMintTokens.space2,
-                  runSpacing: FutureMintTokens.space2,
-                  children: [
-                    for (final suggestion in reply!.suggestions)
-                      ActionChip(
-                        label: Text(suggestion),
-                        onPressed: () {
-                          questionController.text = suggestion;
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: FutureMintTokens.space3),
-                Text(
-                  reply!.disclaimer,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    ),
-  );
+  State<_TodayLessonCard> createState() => _TodayLessonCardState();
 }
 
-class _LearningPlanCard extends StatelessWidget {
-  const _LearningPlanCard({required this.plan});
+class _TodayLessonCardState extends State<_TodayLessonCard> {
+  static const _stepNames = ['重點', '情境', '選擇題', '回饋'];
 
-  final LearningPlan plan;
+  String? _lessonId;
+  bool _started = false;
+  int _step = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLesson(widget.lesson, initial: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TodayLessonCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncLesson(widget.lesson);
+  }
+
+  void _syncLesson(Lesson? lesson, {bool initial = false}) {
+    if (lesson == null) {
+      _lessonId = null;
+      return;
+    }
+    // Only a new lesson moves the steps here; answering moves them in
+    // [_selectOption], so changing an earlier choice is not interrupted.
+    if (initial || lesson.id != _lessonId) {
+      _lessonId = lesson.id;
+      _started = false;
+      _step = lesson.selectedOption == null ? 0 : 3;
+    }
+  }
+
+  String _sourceLabel(Lesson lesson) {
+    if (lesson.source.isAi) return 'AI 選題 · 教學資料庫';
+    if (lesson.source == CaptureSource.manual) return '精選教材';
+    return '離線示範內容';
+  }
+
+  String _oneLineTakeaway(String concept) {
+    final trimmed = concept.trim();
+    final stopIndex = trimmed.indexOf('。');
+    if (stopIndex > 0 && stopIndex < trimmed.length - 1) {
+      return trimmed.substring(0, stopIndex + 1);
+    }
+    return trimmed;
+  }
+
+  Future<void> _selectOption(String option) async {
+    final lessonId = widget.lesson?.id;
+    await widget.controller.completeLesson(option);
+    if (!mounted) return;
+    if (widget.controller.errorMessage == null &&
+        widget.controller.lesson?.id == lessonId &&
+        widget.controller.lesson?.selectedOption == option) {
+      HapticFeedback.lightImpact();
+      setState(() => _step = 3);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final cardPadding = FutureMintTokens.cardPadding(context);
-    final sourceChip = Chip(
-      visualDensity: VisualDensity.compact,
-      avatar: const Icon(Icons.auto_awesome_outlined, size: 16),
-      label: Text(plan.source.isAi ? 'AI 選題' : '離線規劃'),
+    final theme = Theme.of(context);
+    final lesson = widget.lesson;
+
+    if (lesson == null) {
+      return SectionCard(
+        key: const Key('learning-today-card'),
+        title: '今天的微課',
+        trailing: Text('約 3 分鐘', style: theme.textTheme.bodySmall),
+        child: widget.controller.busy
+            ? Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: FutureMintTokens.space3,
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: FutureMintTokens.space3),
+                    Expanded(
+                      child: Text(
+                        '正在準備今天的微課…',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '暫時無法載入微課，請再試一次。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: FutureMintTokens.space4),
+                  FilledButton(
+                    onPressed: widget.controller.loadLesson,
+                    child: const Text('重新載入'),
+                  ),
+                ],
+              ),
+      );
+    }
+
+    final completed = lesson.selectedOption != null;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    return SectionCard(
+      key: const Key('learning-today-card'),
+      title: '今天的微課',
+      trailing: Text('約 3 分鐘', style: theme.textTheme.bodySmall),
+      child: Column(
+        key: const Key('learning-color-block'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: FutureMintTokens.space2,
+            runSpacing: FutureMintTokens.space1,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                _sourceLabel(lesson),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: FutureMintTokens.brandInk(context),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (completed && !_started)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: FutureMintTokens.positiveInk(context),
+                    ),
+                    const SizedBox(width: FutureMintTokens.space1),
+                    Text(
+                      '已完成',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: FutureMintTokens.positiveInk(context),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: FutureMintTokens.space2),
+          if (!_started) ...[
+            Text(lesson.title, style: theme.textTheme.titleLarge),
+            const SizedBox(height: FutureMintTokens.space2),
+            Text(
+              _oneLineTakeaway(lesson.concept),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: FutureMintTokens.space4),
+            FilledButton(
+              key: const Key('learning-start-button'),
+              onPressed: () => setState(() {
+                _started = true;
+                _step = completed ? 3 : 0;
+              }),
+              child: Text(completed ? '查看回饋' : '開始'),
+            ),
+          ] else ...[
+            Text(
+              lesson.title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: FutureMintTokens.space3),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '${_step + 1} / 4 · ${_stepNames[_step]}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: FutureMintTokens.brandInk(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _started = false),
+                  child: const Text('收起'),
+                ),
+              ],
+            ),
+            LinearProgressIndicator(
+              value: (_step + 1) / 4,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(4),
+              semanticsLabel: '微課進度，第 ${_step + 1} 步，共 4 步',
+            ),
+            const SizedBox(height: FutureMintTokens.space4),
+            AnimatedSwitcher(
+              duration: reducedMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
+              child: KeyedSubtree(
+                key: ValueKey('lesson-step-$_step'),
+                child: _buildStepBody(context, lesson),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
+  }
+
+  Widget _buildStepBody(BuildContext context, Lesson lesson) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    switch (_step) {
+      case 0:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(lesson.concept, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: FutureMintTokens.space4),
+            FilledButton(
+              key: const Key('learning-next-button'),
+              onPressed: () => setState(() => _step = 1),
+              child: const Text('下一步'),
+            ),
+          ],
+        );
+      case 1:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(lesson.example, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: FutureMintTokens.space4),
+            Row(
+              children: [
+                OutlinedButton(
+                  onPressed: () => setState(() => _step = 0),
+                  child: const Text('上一步'),
+                ),
+                const SizedBox(width: FutureMintTokens.space3),
+                Expanded(
+                  child: FilledButton(
+                    key: const Key('learning-next-button'),
+                    onPressed: () => setState(() => _step = 2),
+                    child: const Text('下一步'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      case 2:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(lesson.question, style: theme.textTheme.titleMedium),
+            const SizedBox(height: FutureMintTokens.space1),
+            Text('選一個這週做得到的做法，沒有標準答案。', style: theme.textTheme.bodySmall),
+            const SizedBox(height: FutureMintTokens.space3),
+            for (final option in lesson.options)
+              Padding(
+                padding: const EdgeInsets.only(bottom: FutureMintTokens.space2),
+                child: Semantics(
+                  button: true,
+                  selected: lesson.selectedOption == option,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      backgroundColor: lesson.selectedOption == option
+                          ? scheme.primaryContainer
+                          : scheme.surface,
+                      foregroundColor: lesson.selectedOption == option
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurface,
+                      side: BorderSide(
+                        color: lesson.selectedOption == option
+                            ? scheme.primary
+                            : scheme.outlineVariant,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FutureMintTokens.space4,
+                        vertical: FutureMintTokens.space3,
+                      ),
+                    ),
+                    onPressed: widget.controller.busy
+                        ? null
+                        : () => _selectOption(option),
+                    child: Row(
+                      children: [
+                        Icon(
+                          lesson.selectedOption == option
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 20,
+                        ),
+                        const SizedBox(width: FutureMintTokens.space3),
+                        Expanded(child: Text(option)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: FutureMintTokens.space2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: widget.controller.busy
+                    ? null
+                    : () => setState(() => _step = 1),
+                child: const Text('上一步'),
+              ),
+            ),
+          ],
+        );
+      default:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.outlineVariant),
+                borderRadius: BorderRadius.circular(
+                  FutureMintTokens.radiusControl,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(FutureMintTokens.space4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: FutureMintTokens.positiveInk(context),
+                        ),
+                        const SizedBox(width: FutureMintTokens.space2),
+                        Expanded(
+                          child: Text(
+                            '已記下你的選擇，從小步開始最容易持續。',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (lesson.selectedOption != null) ...[
+                      const SizedBox(height: FutureMintTokens.space2),
+                      Text(
+                        '你的選擇：${lesson.selectedOption}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: FutureMintTokens.space2),
+                    Text(
+                      '你的下一步：${lesson.action}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: FutureMintTokens.space4),
+            Wrap(
+              spacing: FutureMintTokens.space3,
+              runSpacing: FutureMintTokens.space2,
+              children: [
+                OutlinedButton(
+                  onPressed: () => setState(() => _step = 2),
+                  child: const Text('換個選項'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _step = 0),
+                  child: const Text('再看一次'),
+                ),
+              ],
+            ),
+          ],
+        );
+    }
+  }
+}
+
+class _LearningPlanCard extends StatelessWidget {
+  const _LearningPlanCard({required this.plan, required this.completedLesson});
+
+  final LearningPlan? plan;
+  final Lesson? completedLesson;
+
+  /// Ticks only the module the finished lesson belongs to.
+  bool _isCompleted(LearningPlanModule module) {
+    if (module.status == 'completed' || module.status == 'done') return true;
+    final lesson = completedLesson;
+    if (lesson == null) return false;
+    final topic = lesson.id.endsWith('fixed-cost')
+        ? 'subscription'
+        : lesson.id.startsWith('catalog-')
+        ? lesson.id.substring('catalog-'.length)
+        : null;
+    return module.id == topic || module.title == lesson.title;
+  }
+
+  static const _fallbackModules = <LearningPlanModule>[
+    LearningPlanModule(
+      id: 'need-want',
+      title: '分清需要與想要',
+      reason: '看懂購買原因，比砍掉所有娛樂更容易持續。',
+      nextAction: '挑一筆本週支出，寫下當時為什麼買。',
+      status: 'current',
+    ),
+    LearningPlanModule(
+      id: 'subscription',
+      title: '看懂固定支出',
+      reason: '訂閱單筆金額不大，但每月都會重複扣款。',
+      nextAction: '檢查一項訂閱的使用頻率與下次扣款日。',
+      status: 'next',
+    ),
+    LearningPlanModule(
+      id: 'compound',
+      title: '時間與複利',
+      reason: '持續投入與時間長度會一起影響累積成果。',
+      nextAction: '到未來頁跑一次三種情境比較。',
+      status: 'next',
+    ),
+    LearningPlanModule(
+      id: 'risk',
+      title: '波動與分散風險',
+      reason: '平均報酬不代表每年都上漲，先看懂回落再看成長。',
+      nextAction: '比較三條曲線的最大回落幅度。',
+      status: 'next',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cardPadding = FutureMintTokens.cardPadding(context);
+    final modules = (plan != null && plan!.modules.isNotEmpty)
+        ? plan!.modules.take(4).toList()
+        : _fallbackModules;
+    final currentIndex = modules.indexWhere((module) => !_isCompleted(module));
+    final sourceText = plan == null
+        ? '精選路線'
+        : (plan!.source.isAi ? 'AI 選題' : '離線規劃');
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact =
-            constraints.maxWidth < 620 ||
-            MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-        final mascotWidth = compact ? 112.0 : 136.0;
+        final showMascot = !FutureMintTokens.largeText(context);
+        final compact = constraints.maxWidth < 620;
+        final mascotWidth = compact ? 104.0 : 128.0;
         final mascotHeight = mascotWidth * _LearningPlanMascot.aspectRatio;
         final ledgeTop = mascotHeight * _LearningPlanMascot.ledgeFraction;
 
-        // The artwork and the card share this local coordinate system. The
-        // reserved band keeps the head above the border without painting over
-        // the preceding section; the hands alone extend into the card padding.
+        final card = SoftCard(
+          key: const Key('learning-plan-card'),
+          borderWidth: 1,
+          padding: showMascot
+              ? cardPadding.copyWith(
+                  top: mascotHeight - ledgeTop + cardPadding.top,
+                )
+              : cardPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('學習路線', style: theme.textTheme.titleLarge),
+                    ),
+                  ),
+                  Text(
+                    sourceText,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: FutureMintTokens.brandInk(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: FutureMintTokens.space3),
+              for (final (index, module) in modules.indexed) ...[
+                if (index > 0)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: FutureMintTokens.space3,
+                    ),
+                    child: Divider(),
+                  ),
+                _LearningStepRow(
+                  index: index,
+                  module: module,
+                  completed: _isCompleted(module),
+                  current: index == currentIndex,
+                ),
+              ],
+            ],
+          ),
+        );
+
+        if (!showMascot) return card;
+
         return Stack(
           children: [
             Padding(
               padding: EdgeInsets.only(top: ledgeTop),
-              child: SoftCard(
-                key: const Key('learning-plan-card'),
-                padding: cardPadding.copyWith(
-                  top: mascotHeight - ledgeTop + cardPadding.top,
-                ),
-                color: FutureMintTokens.isDark(context)
-                    ? FutureMintTokens.darkSurfaceRaised
-                    : FutureMintTokens.skySoft,
-                borderWidth: 1,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      plan.title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: FutureMintTokens.space2),
-                    Align(alignment: Alignment.centerLeft, child: sourceChip),
-                    const SizedBox(height: FutureMintTokens.space3),
-                    _content(context, showTitle: false),
-                  ],
-                ),
-              ),
+              child: card,
             ),
             Positioned(
               top: 0,
-              right:
-                  cardPadding.right +
-                  _LearningDecorationStrip.width +
-                  FutureMintTokens.space3,
-              child: _LearningPlanMascot(width: mascotWidth),
-            ),
-            Positioned(
-              top: ledgeTop * .3,
               right: cardPadding.right,
-              child: const _LearningDecorationStrip(),
+              child: _LearningPlanMascot(width: mascotWidth),
             ),
           ],
         );
       },
     );
   }
+}
 
-  Widget _content(BuildContext context, {bool showTitle = true}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (showTitle) ...[
-        Text(plan.title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: FutureMintTokens.space2),
-      ],
-      Text(plan.summary),
-      const SizedBox(height: FutureMintTokens.space4),
-      for (var index = 0; index < plan.modules.length; index++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: FutureMintTokens.space3),
-          child: Row(
+class _LearningStepRow extends StatelessWidget {
+  const _LearningStepRow({
+    required this.index,
+    required this.module,
+    required this.completed,
+    required this.current,
+  });
+
+  final int index;
+  final LearningPlanModule module;
+  final bool completed;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = FutureMintTokens.isDark(context);
+    final bgColor = completed
+        ? FutureMintTokens.positiveInk(context)
+        : current
+        ? FutureMintTokens.mint
+        : FutureMintTokens.softSurface(context, FutureMintTokens.mintSoft);
+    final fgColor = completed
+        ? (dark ? FutureMintTokens.ink : FutureMintTokens.paper)
+        : current
+        ? FutureMintTokens.paper
+        : FutureMintTokens.brandInk(context);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          label: completed
+              ? '第 ${index + 1} 步，已完成'
+              : current
+              ? '第 ${index + 1} 步，進行中'
+              : '第 ${index + 1} 步',
+          child: CircleAvatar(
+            key: Key('learning-plan-module-$index'),
+            radius: 16,
+            backgroundColor: bgColor,
+            foregroundColor: fgColor,
+            child: completed
+                ? const Icon(Icons.check_rounded, size: 18)
+                : Text(
+                    '${index + 1}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(width: FutureMintTokens.space3),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                key: Key('learning-plan-module-$index'),
-                radius: 16,
-                backgroundColor: plan.modules[index].status == 'current'
-                    ? FutureMintTokens.mint
-                    : FutureMintTokens.isDark(context)
-                    ? FutureMintTokens.darkSurface
-                    : FutureMintTokens.paper,
-                foregroundColor: plan.modules[index].status == 'current'
-                    ? FutureMintTokens.paper
-                    : FutureMintTokens.isDark(context)
-                    ? FutureMintTokens.lavender
-                    : FutureMintTokens.ink,
-                child: Text(
-                  '${index + 1}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(width: FutureMintTokens.space3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      plan.modules[index].title,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: FutureMintTokens.space1),
-                    Text(plan.modules[index].reason),
-                    Text(
-                      '下一步：${plan.modules[index].nextAction}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+              Text(module.title, style: theme.textTheme.titleMedium),
+              const SizedBox(height: FutureMintTokens.space1),
+              Text(module.reason, style: theme.textTheme.bodySmall),
+              const SizedBox(height: FutureMintTokens.space1),
+              Text(
+                '下一步：${module.nextAction}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
         ),
-      Text(plan.disclaimer, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _LearningPlanMascot extends StatelessWidget {
@@ -427,8 +718,8 @@ class _LearningPlanMascot extends StatelessWidget {
 
   final double width;
 
-  // The packed PNG is 1176x744; its horizontal body edge is at y=642.
-  // Scale this asset anchor with the artwork, never with the device height.
+  // The cropped asset is 588x372 (1176x744 / 2); its horizontal body ledge is
+  // at y=321 (642 / 744). Scale strictly with the artwork dimensions.
   static const aspectRatio = 744 / 1176;
   static const ledgeFraction = 642 / 744;
 
@@ -439,293 +730,10 @@ class _LearningPlanMascot extends StatelessWidget {
     height: width * aspectRatio,
     child: IgnorePointer(
       child: Image.asset(
-        'assets/images/mascot_peek_purple_level.png',
+        'assets/images/mascot_peek_purple_level.webp',
         fit: BoxFit.contain,
         excludeFromSemantics: true,
       ),
-    ),
-  );
-}
-
-class _LessonContent extends StatelessWidget {
-  const _LessonContent({required this.lesson, required this.controller});
-
-  final Lesson lesson;
-  final AppController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      key: const Key('learning-color-block'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Column(
-          key: const Key('learning-soft-stack'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SoftCard(
-              color: dark
-                  ? FutureMintTokens.darkSurfaceRaised
-                  : FutureMintTokens.lavenderSoft,
-              radius: FutureMintTokens.radiusLarge,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final showArtwork =
-                      constraints.maxWidth >= 600 &&
-                      MediaQuery.textScalerOf(context).scale(1) < 1.3;
-                  final copy = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        lesson.title,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: FutureMintTokens.space3),
-                      Chip(
-                        visualDensity: VisualDensity.compact,
-                        avatar: const Icon(Icons.school_outlined, size: 16),
-                        label: Text(
-                          lesson.source.isAi
-                              ? 'AI 選題・教學資料庫'
-                              : lesson.source == CaptureSource.manual
-                              ? '受控教材'
-                              : '離線示範內容',
-                        ),
-                      ),
-                    ],
-                  );
-                  final largeText =
-                      MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-                  final artwork = Image.asset(
-                    'assets/images/mascot_orange.png',
-                    width: showArtwork ? 132 : (largeText ? 112 : 96),
-                    height: showArtwork ? 132 : (largeText ? 112 : 96),
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                  );
-                  if (!showArtwork && !largeText) {
-                    // Phone: the coach keeps its own column beside the title.
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(child: copy),
-                        const SizedBox(width: FutureMintTokens.space2),
-                        artwork,
-                      ],
-                    );
-                  }
-                  if (!showArtwork) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        copy,
-                        const SizedBox(height: FutureMintTokens.space2),
-                        Align(alignment: Alignment.centerRight, child: artwork),
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: copy),
-                      const SizedBox(width: FutureMintTokens.space3),
-                      artwork,
-                    ],
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: FutureMintTokens.space3),
-            _LessonSection(
-              number: '01',
-              title: '先看懂',
-              body: lesson.concept,
-              color: FutureMintTokens.lavenderSoft,
-            ),
-            const SizedBox(height: FutureMintTokens.space3),
-            _LessonSection(
-              number: '02',
-              title: '放進生活',
-              body: lesson.example,
-              color: FutureMintTokens.mintSoft,
-            ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space5),
-        Text(lesson.question, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: FutureMintTokens.space3),
-        for (final option in lesson.options)
-          Padding(
-            padding: const EdgeInsets.only(bottom: FutureMintTokens.space3),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                backgroundColor: lesson.selectedOption == option
-                    ? dark
-                          ? const Color(0xFF393368)
-                          : FutureMintTokens.mintSoft
-                    : Theme.of(context).colorScheme.surface,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: FutureMintTokens.space4,
-                  vertical: FutureMintTokens.space3,
-                ),
-              ),
-              onPressed: controller.busy
-                  ? null
-                  : () => controller.completeLesson(option),
-              child: Row(
-                children: [
-                  Icon(
-                    lesson.selectedOption == option
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                  ),
-                  const SizedBox(width: FutureMintTokens.space3),
-                  Expanded(child: Text(option)),
-                ],
-              ),
-            ),
-          ),
-        if (lesson.selectedOption != null) ...[
-          const SizedBox(height: FutureMintTokens.space2),
-          SoftCard(
-            padding: const EdgeInsets.all(FutureMintTokens.space4),
-            radius: 16,
-            color: dark ? const Color(0xFF393368) : FutureMintTokens.mintSoft,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.flag_outlined),
-                const SizedBox(width: FutureMintTokens.space3),
-                Expanded(child: Text('你的下一步：${lesson.action}')),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: FutureMintTokens.space5),
-        Text(
-          lesson.disclaimer,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LearningDecorationStrip extends StatelessWidget {
-  const _LearningDecorationStrip();
-
-  static const size = 12.0;
-  static const gap = FutureMintTokens.space2;
-  static const width = size * 3 + gap * 2;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: IgnorePointer(
-      child: Row(
-        key: const Key('learning-plan-decoration'),
-        mainAxisSize: MainAxisSize.min,
-        children: const [
-          _LearningCircle(size: size, color: FutureMintTokens.lavenderInk),
-          SizedBox(width: gap),
-          _LearningDiamond(size: size, color: FutureMintTokens.skyInk),
-          SizedBox(width: gap),
-          _LearningCircle(size: size, color: FutureMintTokens.teal),
-        ],
-      ),
-    ),
-  );
-}
-
-class _LearningCircle extends StatelessWidget {
-  const _LearningCircle({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-  );
-}
-
-class _LearningDiamond extends StatelessWidget {
-  const _LearningDiamond({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: Center(
-      child: Transform.rotate(
-        angle: 0.785398,
-        // A rotated square grows by sqrt(2); keep its painted bounds equal
-        // to each circle so the visible gaps remain equal as well.
-        child: Container(
-          width: size * 0.7071067812,
-          height: size * 0.7071067812,
-          color: color,
-        ),
-      ),
-    ),
-  );
-}
-
-class _LessonSection extends StatelessWidget {
-  const _LessonSection({
-    required this.number,
-    required this.title,
-    required this.body,
-    required this.color,
-  });
-
-  final String number;
-  final String title;
-  final String body;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => SoftCard(
-    radius: FutureMintTokens.radiusLarge,
-    color: Theme.of(context).brightness == Brightness.dark
-        ? FutureMintTokens.darkSurface
-        : color,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 36,
-          child: Text(
-            number,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? FutureMintTokens.lavender
-                  : FutureMintTokens.ink,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const SizedBox(width: FutureMintTokens.space3),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: FutureMintTokens.space2),
-              Text(body),
-            ],
-          ),
-        ),
-      ],
     ),
   );
 }

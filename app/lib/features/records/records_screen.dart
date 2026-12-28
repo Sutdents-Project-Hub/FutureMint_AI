@@ -1,17 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
-import '../../shared/money_text.dart';
+import '../../shared/app_page.dart';
+import '../../shared/async_panel.dart';
+import '../../shared/category_style.dart';
 import '../../shared/date_text.dart';
+import '../../shared/money_text.dart';
 import '../../state/app_controller.dart';
 import '../capture/draft_editor.dart';
-import '../dashboard/dashboard_screen.dart';
 import 'analysis_widgets.dart';
 
-enum _RecordFilter { all, expense, income, subscription }
+enum _RecordsTab { list, analysis }
+
+const _weekdays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+
+/// Day heading for a group of records: 今天, 昨天, or `12/24 週四`.
+/// Both values are compared as Taipei calendar days.
+String recordDayLabel(DateTime occurredAt, DateTime now) {
+  final day = dateOnly(toTaipeiTime(occurredAt));
+  final today = dateOnly(toTaipeiTime(now));
+  final difference = DateTime.utc(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime.utc(day.year, day.month, day.day)).inDays;
+  if (difference == 0) return '今天';
+  if (difference == 1) return '昨天';
+  final weekday = _weekdays[toTaipeiTime(occurredAt).weekday - 1];
+  final prefix = day.year == today.year ? '' : '${day.year}/';
+  return '$prefix${day.month}/${day.day} $weekday';
+}
 
 class RecordsScreen extends StatefulWidget {
   const RecordsScreen({super.key});
@@ -21,329 +44,228 @@ class RecordsScreen extends StatefulWidget {
 }
 
 class _RecordsScreenState extends State<RecordsScreen> {
-  _RecordFilter filter = _RecordFilter.all;
+  _RecordsTab tab = _RecordsTab.list;
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
-    final events =
-        controller.events
-            .where(
-              (event) => switch (filter) {
-                _RecordFilter.all => true,
-                _RecordFilter.expense => event.type == MoneyEventType.expense,
-                _RecordFilter.income => event.type == MoneyEventType.income,
-                _RecordFilter.subscription =>
-                  event.type == MoneyEventType.subscription,
-              },
-            )
-            .toList()
-          ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
-
-    final gutter = FutureMintTokens.pageGutter(context);
-    return RefreshIndicator(
-      onRefresh: controller.refreshWithFeedback,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          gutter,
-          FutureMintTokens.space5,
-          gutter,
-          FutureMintTokens.space7,
+    if (!controller.initialized) {
+      return AppPage.body(
+        title: '紀錄',
+        root: true,
+        body: AsyncPanel(
+          busy: controller.busy,
+          errorMessage: controller.errorMessage,
+          onRetry: controller.initialize,
+          child: const SizedBox.shrink(),
         ),
-        children: [
-          ResponsivePageCanvas(
-            compactMaxWidth: FutureMintTokens.contentReading,
-            child: Column(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _RecordsHeadingArtwork(),
-                    const SizedBox(height: FutureMintTokens.space5),
-                    if (controller.insights != null) ...[
-                      // Soft brand glow behind the analysis in the dark theme.
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            if (FutureMintTokens.isDark(context))
-                              BoxShadow(
-                                color: FutureMintTokens.neonPurple.withValues(
-                                  alpha: .14,
-                                ),
-                                blurRadius: 36,
-                              ),
-                          ],
-                        ),
-                        child: CashflowAnalysis(insights: controller.insights!),
-                      ),
-                      const SizedBox(height: FutureMintTokens.space6),
-                    ],
-                    Text('交易明細', style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: FutureMintTokens.space3),
-                    LayoutBuilder(
-                      builder: (context, filterConstraints) {
-                        final compact =
-                            filterConstraints.maxWidth < 440 ||
-                            MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-                        if (compact) {
-                          return Wrap(
-                            spacing: FutureMintTokens.space2,
-                            runSpacing: FutureMintTokens.space2,
-                            children: [
-                              for (final entry in const [
-                                (_RecordFilter.all, '全部'),
-                                (_RecordFilter.expense, '支出'),
-                                (_RecordFilter.income, '收入'),
-                                (_RecordFilter.subscription, '訂閱'),
-                              ])
-                                ChoiceChip(
-                                  label: Text(entry.$2),
-                                  selected: filter == entry.$1,
-                                  onSelected: (_) =>
-                                      setState(() => filter = entry.$1),
-                                ),
-                            ],
-                          );
-                        }
-                        return SegmentedButton<_RecordFilter>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(
-                              value: _RecordFilter.all,
-                              label: Text('全部'),
-                            ),
-                            ButtonSegment(
-                              value: _RecordFilter.expense,
-                              label: Text('支出'),
-                            ),
-                            ButtonSegment(
-                              value: _RecordFilter.income,
-                              label: Text('收入'),
-                            ),
-                            ButtonSegment(
-                              value: _RecordFilter.subscription,
-                              label: Text('訂閱'),
-                            ),
-                          ],
-                          selected: {filter},
-                          onSelectionChanged: (value) =>
-                              setState(() => filter = value.first),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: FutureMintTokens.space4),
-                    SoftCard(
-                      key: const Key('records-list-surface'),
-                      borderWidth: 1,
-                      padding: EdgeInsets.zero,
-                      child: events.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.all(FutureMintTokens.space5),
-                              child: Center(child: Text('這個分類還沒有紀錄。')),
-                            )
-                          : Column(
-                              children: [
-                                for (
-                                  var index = 0;
-                                  index < events.length;
-                                  index++
-                                ) ...[
-                                  _RecordRow(event: events[index]),
-                                  if (index != events.length - 1)
-                                    const Divider(height: 1),
-                                ],
-                              ],
-                            ),
-                    ),
-                    if (controller.nextEventsCursor != null)
-                      TextButton.icon(
-                        key: const Key('load-more-records'),
-                        onPressed: controller.busy
-                            ? null
-                            : controller.loadMoreEvents,
-                        icon: const Icon(Icons.expand_more),
-                        label: Text(controller.busy ? '載入中…' : '載入更多紀錄'),
-                      ),
-                    // The illustration band closes the list as a card footer,
-                    // so filters lead straight into the transactions.
-                    const SizedBox(height: FutureMintTokens.space4),
-                    const _RecordsListArtwork(),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      );
+    }
+    return AppPage(
+      title: '紀錄',
+      root: true,
+      maxWidth: FutureMintTokens.contentReading,
+      onRefresh: controller.refreshWithFeedback,
+      children: [
+        SegmentedButton<_RecordsTab>(
+          key: const Key('records-tabs'),
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: _RecordsTab.list, label: Text('明細')),
+            ButtonSegment(value: _RecordsTab.analysis, label: Text('分析')),
+          ],
+          selected: {tab},
+          onSelectionChanged: (value) => setState(() => tab = value.first),
+        ),
+        const SizedBox(height: FutureMintTokens.cardGap),
+        if (tab == _RecordsTab.list)
+          ..._list(context, controller)
+        else
+          _analysis(controller),
+      ],
     );
+  }
+
+  Widget _analysis(AppController controller) {
+    final insights = controller.insights;
+    if (insights == null) {
+      return const SoftCard(
+        borderWidth: 1,
+        child: EmptyState(
+          title: '還沒有分析',
+          message: '多記幾筆，這裡就會出現趨勢。',
+          image: 'assets/images/mascot_history_purple.webp',
+        ),
+      );
+    }
+    return CashflowAnalysis(insights: insights);
+  }
+
+  List<Widget> _list(BuildContext context, AppController controller) {
+    final events = [...controller.visibleEvents]
+      ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    final loadingMore = controller.busy || controller.filterBusy;
+    final now = DateTime.now();
+    final groups = <String, List<MoneyEvent>>{};
+    for (final event in events) {
+      groups
+          .putIfAbsent(recordDayLabel(event.occurredAt, now), () => [])
+          .add(event);
+    }
+    const gap = SizedBox(height: FutureMintTokens.cardGap);
+    final summary = controller.dashboard;
+    return [
+      if (!controller.canWrite) ...[
+        const NoticeCard(
+          tone: NoticeTone.warning,
+          title: '目前是唯讀模式',
+          message: '可以查看與刪除紀錄，不能新增或修改。',
+        ),
+        gap,
+      ],
+      if (summary != null) ...[_MonthSummary(summary: summary), gap],
+      _FilterChips(
+        selected: controller.eventFilter,
+        onChanged: controller.setEventFilter,
+      ),
+      gap,
+      if (controller.events.isEmpty)
+        SoftCard(
+          key: const Key('records-list-surface'),
+          borderWidth: 1,
+          child: EmptyState(
+            image: 'assets/images/mascot_history_green.webp',
+            title: '還沒有紀錄',
+            message: '記下第一筆，這裡就會開始整理。',
+            actionLabel: controller.canWrite ? '記一筆' : null,
+            onAction: () => context.go('/capture'),
+          ),
+        )
+      else if (events.isEmpty)
+        SoftCard(
+          key: const Key('records-list-surface'),
+          borderWidth: 1,
+          child: EmptyState(
+            // Never claim "none" while older pages are still unread.
+            title: controller.filterBusy
+                ? '正在找這個分類的紀錄…'
+                : controller.hasMoreEvents
+                ? '還沒找完這個分類'
+                : '這個分類還沒有紀錄',
+          ),
+        )
+      else
+        Column(
+          key: const Key('records-list-surface'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final entry in groups.entries.indexed) ...[
+              if (entry.$1 > 0) gap,
+              GroupedList(
+                title: entry.$2.key,
+                dividerIndent:
+                    FutureMintTokens.space4 + 44 + FutureMintTokens.space3,
+                children: [
+                  for (final event in entry.$2.value) _RecordRow(event: event),
+                ],
+              ),
+            ],
+          ],
+        ),
+      if (controller.hasMoreEvents) ...[
+        gap,
+        TextButton(
+          key: const Key('load-more-records'),
+          onPressed: loadingMore ? null : controller.loadMoreEvents,
+          child: Text(loadingMore ? '載入中…' : '載入更多紀錄'),
+        ),
+      ],
+    ];
   }
 }
 
-class _RecordsHeadingArtwork extends StatelessWidget {
-  const _RecordsHeadingArtwork();
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-      final compact = constraints.maxWidth < 520 || largeText;
-      const heading = PageHeading(
-        kicker: '分析優先的金錢時間軸',
-        title: '先看模式，再看每一筆',
-        description: '收支、需要與想要會先整理成趨勢；下方仍保留所有確認紀錄。',
-        accent: FutureMintTokens.skyInk,
-      );
-      if (compact && !largeText) {
-        // Phone: mascot and coins share a column beside the heading.
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Expanded(child: heading),
-            const SizedBox(width: FutureMintTokens.space2),
-            SizedBox(
-              width: 100,
-              height: 112,
-              child: Stack(
-                children: [
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: Image.asset(
-                      'assets/images/mascot_history_purple.png',
-                      width: 92,
-                      height: 92,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: Transform.rotate(
-                      angle: -0.15,
-                      child: Image.asset(
-                        'assets/images/icon_coins_gold.png',
-                        width: 36,
-                        height: 36,
-                        fit: BoxFit.contain,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      }
-      final artwork = Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Image.asset(
-            'assets/images/mascot_history_purple.png',
-            width: compact ? 108 : 132,
-            height: compact ? 108 : 132,
-            fit: BoxFit.contain,
-            excludeFromSemantics: true,
-          ),
-          const SizedBox(width: FutureMintTokens.space1),
-          Transform.rotate(
-            angle: -0.15,
-            child: Image.asset(
-              'assets/images/icon_coins_gold.png',
-              width: 44,
-              height: 44,
-              fit: BoxFit.contain,
-              excludeFromSemantics: true,
-            ),
-          ),
-        ],
-      );
-      if (compact) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            heading,
-            const SizedBox(height: FutureMintTokens.space2),
-            Align(alignment: Alignment.centerRight, child: artwork),
-            const _RecordsSparkleStrip(),
-          ],
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(child: heading),
-              const SizedBox(width: FutureMintTokens.space3),
-              artwork,
-            ],
-          ),
-          const _RecordsSparkleStrip(),
-        ],
-      );
-    },
-  );
-}
-
-class _RecordsListArtwork extends StatelessWidget {
-  const _RecordsListArtwork();
+class _MonthSummary extends StatelessWidget {
+  const _MonthSummary({required this.summary});
+  final DashboardSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    final phone =
-        MediaQuery.sizeOf(context).width < FutureMintTokens.railBreakpoint;
-    final scale = phone ? .72 : 1.0;
-    Widget art(String name, double size, [double angle = 0]) =>
-        Transform.rotate(
-          angle: angle,
-          child: Image.asset(
-            'assets/images/$name.png',
-            width: size * scale,
-            height: size * scale,
-            fit: BoxFit.contain,
-            excludeFromSemantics: true,
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final spent = summary.expenseMinor + summary.subscriptionMinor;
+    final balance = summary.incomeMinor - spent;
+    Widget cell(String label, int amount, {bool showPlus = false}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+        MoneyText(
+          amount,
+          showPlus: showPlus,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: amount > 0 && showPlus
+                ? FutureMintTokens.positiveInk(context)
+                : null,
           ),
-        );
-    return Align(
-      alignment: phone ? Alignment.center : Alignment.centerRight,
-      child: Wrap(
-        spacing: FutureMintTokens.space2,
-        runSpacing: FutureMintTokens.space2,
-        crossAxisAlignment: WrapCrossAlignment.center,
+        ),
+      ],
+    );
+    final stacked = FutureMintTokens.largeText(context);
+    return SoftCard(
+      key: const Key('records-month-summary'),
+      borderWidth: 1,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          art('icon_coins_gold', 54, -0.18),
-          art('mascot_history_green', 152),
-          art('icon_moneybag_gold', 74, 0.1),
-          art('icon_bill_gold', 54, 0.25),
+          Text(
+            '本月支出',
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+          const SizedBox(height: FutureMintTokens.space1),
+          MoneyText(spent, style: theme.textTheme.headlineMedium),
+          const SizedBox(height: FutureMintTokens.space3),
+          const Divider(),
+          const SizedBox(height: FutureMintTokens.space3),
+          if (stacked) ...[
+            cell('收入', summary.incomeMinor),
+            const SizedBox(height: FutureMintTokens.space2),
+            cell('結餘', balance, showPlus: true),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: cell('收入', summary.incomeMinor)),
+                Expanded(child: cell('結餘', balance, showPlus: true)),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-class _RecordsSparkleStrip extends StatelessWidget {
-  const _RecordsSparkleStrip();
+class _FilterChips extends StatelessWidget {
+  const _FilterChips({required this.selected, required this.onChanged});
+  final MoneyEventType? selected;
+  final ValueChanged<MoneyEventType?> onChanged;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerRight,
-    child: Padding(
-      padding: const EdgeInsets.only(top: FutureMintTokens.space1),
-      child: Wrap(
-        spacing: FutureMintTokens.space2,
-        children: const [
-          Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white54),
-          Icon(Icons.auto_awesome_rounded, size: 12, color: Colors.white38),
-          Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white54),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => Wrap(
+    spacing: FutureMintTokens.space2,
+    runSpacing: FutureMintTokens.space1,
+    children: [
+      for (final entry in const [
+        (null, '全部'),
+        (MoneyEventType.expense, '支出'),
+        (MoneyEventType.income, '收入'),
+        (MoneyEventType.subscription, '訂閱'),
+      ])
+        ChoiceChip(
+          showCheckmark: true,
+          label: Text(entry.$2),
+          selected: selected == entry.$1,
+          onSelected: (_) => onChanged(entry.$1),
+        ),
+    ],
   );
 }
 
@@ -355,119 +277,107 @@ class _RecordRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = context.watch<AppController>();
     final theme = Theme.of(context);
-    final dark = FutureMintTokens.isDark(context);
     final income = event.type == MoneyEventType.income;
     final title = event.merchant ?? categoryLabel(event.category);
-    final accent = income
-        ? FutureMintTokens.mint
-        : event.type == MoneyEventType.subscription
-        ? FutureMintTokens.lavender
-        : FutureMintTokens.coral;
-    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-    final titleText = Text(
-      title,
-      maxLines: largeText ? 2 : 1,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-    );
-    final amountText = MoneyText(
-      income ? event.effectiveAmountMinor : -event.effectiveAmountMinor,
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w800,
-        color: income ? FutureMintTokens.brandInk(context) : null,
-      ),
-    );
+    final stacked = FutureMintTokens.largeText(context);
     final meta = [
       categoryLabel(event.category),
       if (event.spendingIntent != null) _intentLabel(event.spendingIntent!),
       if (event.split != null) '${event.split!.participants} 人分帳',
     ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        FutureMintTokens.space4,
-        FutureMintTokens.space3,
-        FutureMintTokens.space1,
-        FutureMintTokens.space3,
+    final amount = MoneyText(
+      income ? event.effectiveAmountMinor : -event.effectiveAmountMinor,
+      showPlus: income,
+      style: theme.textTheme.titleMedium?.copyWith(
+        color: income ? FutureMintTokens.positiveInk(context) : null,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: dark
-                ? accent.withValues(alpha: .22)
-                : income
-                ? FutureMintTokens.mintSoft
-                : event.type == MoneyEventType.subscription
-                ? FutureMintTokens.lavenderSoft
-                : FutureMintTokens.coralSoft,
-            foregroundColor: dark
-                ? Color.lerp(accent, Colors.white, .35)
-                : FutureMintTokens.ink,
-            child: Icon(_categoryIcon(event), size: 22),
+    );
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          maxLines: stacked ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleMedium,
+        ),
+        Text(
+          meta,
+          maxLines: stacked ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall,
+        ),
+        if (stacked) amount,
+      ],
+    );
+    final canEdit = controller.canWrite;
+    return InkWell(
+      onTap: canEdit ? () => _showEditEventSheet(context, event) : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            FutureMintTokens.space4,
+            FutureMintTokens.space2,
+            FutureMintTokens.space1,
+            FutureMintTokens.space2,
           ),
-          const SizedBox(width: FutureMintTokens.space3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Large text stacks the amount under the title instead of
-                // squeezing both into one line.
-                if (largeText) ...[
-                  titleText,
-                  amountText,
-                ] else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Expanded(child: titleText),
-                      const SizedBox(width: FutureMintTokens.space2),
-                      amountText,
-                    ],
+          child: Row(
+            children: [
+              IconTile(
+                icon: categoryIcon(event.category),
+                color: categoryColor(event.category),
+              ),
+              const SizedBox(width: FutureMintTokens.space3),
+              Expanded(child: copy),
+              if (!stacked) ...[
+                const SizedBox(width: FutureMintTokens.space2),
+                // Very large amounts shrink instead of squeezing the name.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .36,
                   ),
-                const SizedBox(height: FutureMintTokens.space1),
-                Text(
-                  meta,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                Text(
-                  formatTaipeiDateTime(event.occurredAt, includeYear: true),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: amount,
                   ),
                 ),
               ],
-            ),
-          ),
-          PopupMenuButton<_RecordAction>(
-            tooltip: '交易操作：$title',
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (action) => switch (action) {
-              _RecordAction.edit => _showEditEventSheet(context, event),
-              _RecordAction.delete => _showDeleteEventDialog(context, event),
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _RecordAction.edit,
-                child: ListTile(
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('編輯'),
-                ),
-              ),
-              PopupMenuItem(
-                value: _RecordAction.delete,
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline),
-                  title: Text('刪除'),
-                ),
+              PopupMenuButton<_RecordAction>(
+                tooltip: '交易操作：$title',
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: (action) => switch (action) {
+                  _RecordAction.edit => _showEditEventSheet(context, event),
+                  _RecordAction.delete => _showDeleteEventDialog(
+                    context,
+                    event,
+                  ),
+                },
+                itemBuilder: (context) => [
+                  if (canEdit)
+                    const PopupMenuItem(
+                      value: _RecordAction.edit,
+                      child: ListTile(
+                        leading: Icon(Icons.edit_outlined),
+                        title: Text('編輯'),
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: _RecordAction.delete,
+                    child: ListTile(
+                      leading: Icon(Icons.delete_outline),
+                      title: Text('刪除'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -504,50 +414,86 @@ Future<void> _showEditEventSheet(BuildContext context, MoneyEvent event) =>
       ),
     );
 
-class _EventEditorSheet extends StatelessWidget {
+/// The editor scrolls; the save button stays pinned above the keyboard.
+class _EventEditorSheet extends StatefulWidget {
   const _EventEditorSheet({required this.event});
   final MoneyEvent event;
 
   @override
+  State<_EventEditorSheet> createState() => _EventEditorSheetState();
+}
+
+class _EventEditorSheetState extends State<_EventEditorSheet> {
+  final _editorKey = GlobalKey<DraftEditorState>();
+
+  Future<void> _save(AppController controller, CaptureDraft draft) async {
+    final saved = await controller.updateMoneyEvent(widget.event.id, draft);
+    if (!saved) return;
+    HapticFeedback.lightImpact();
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          FutureMintTokens.space5,
-          FutureMintTokens.space1,
-          FutureMintTokens.space5,
-          FutureMintTokens.space6 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DraftEditor(
-                  draft: _draftFromEvent(event),
-                  editing: true,
-                  busy: controller.busy,
-                  onConfirm: (draft) async {
-                    final saved = await controller.updateMoneyEvent(
-                      event.id,
-                      draft,
-                    );
-                    if (saved && context.mounted) Navigator.pop(context);
-                  },
-                ),
-                if (controller.errorMessage != null) ...[
-                  const SizedBox(height: FutureMintTokens.space3),
-                  Text(
-                    controller.errorMessage!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+    final gutter = FutureMintTokens.pageGutter(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: FutureMintTokens.contentNarrow,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DraftEditor(
+                        key: _editorKey,
+                        draft: _draftFromEvent(widget.event),
+                        editing: true,
+                        busy: controller.busy,
+                        showSubmitButton: false,
+                        onConfirm: (draft) => _save(controller, draft),
+                      ),
+                      if (controller.errorMessage != null) ...[
+                        const SizedBox(height: FutureMintTokens.space3),
+                        NoticeCard(
+                          tone: NoticeTone.error,
+                          title: controller.errorMessage!,
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-              ],
-            ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  FutureMintTokens.space3,
+                  gutter,
+                  FutureMintTokens.space3,
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: FilledButton(
+                    key: const Key('record-save'),
+                    onPressed: controller.busy
+                        ? null
+                        : () => _editorKey.currentState?.submit(),
+                    child: Text(controller.busy ? '正在儲存…' : '儲存變更'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -566,9 +512,23 @@ Future<void> _showDeleteEventDialog(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
+        scrollable: true,
         title: const Text('刪除這筆紀錄？'),
-        content: Text(
-          '確定刪除「${event.merchant ?? categoryLabel(event.category)}」${formatTwd(event.effectiveAmountMinor)}？此動作無法復原，預算與分析會重新整理。',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '確定刪除「${event.merchant ?? categoryLabel(event.category)}」${formatTwd(event.effectiveAmountMinor)}？此動作無法復原，預算與分析會重新整理。',
+            ),
+            if (error != null) ...[
+              const SizedBox(height: FutureMintTokens.space3),
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -606,14 +566,6 @@ Future<void> _showDeleteEventDialog(
                 : const Icon(Icons.delete_outline),
             label: Text(deleting ? '正在刪除…' : '確認刪除'),
           ),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: FutureMintTokens.space2),
-              child: Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
         ],
       ),
     ),
@@ -625,26 +577,3 @@ String _intentLabel(SpendingIntent intent) => switch (intent) {
   SpendingIntent.want => '想要',
   SpendingIntent.uncertain => '不確定',
 };
-
-IconData _categoryIcon(MoneyEvent event) {
-  if (event.type == MoneyEventType.income) return Icons.payments_rounded;
-  if (event.type == MoneyEventType.subscription) {
-    return Icons.autorenew_rounded;
-  }
-  final label = categoryLabel(event.category);
-  if (label.contains('娛樂') || label.contains('遊戲')) {
-    return Icons.sports_esports_rounded;
-  }
-  if (label.contains('餐飲') || label.contains('飲') || label.contains('食')) {
-    return Icons.local_cafe_rounded;
-  }
-  if (label.contains('交通')) return Icons.directions_bus_filled_rounded;
-  if (label.contains('購物')) return Icons.shopping_bag_rounded;
-  if (label.contains('醫療') || label.contains('健康')) {
-    return Icons.favorite_rounded;
-  }
-  if (label.contains('教育') || label.contains('學')) {
-    return Icons.school_rounded;
-  }
-  return Icons.remove_rounded;
-}

@@ -74,13 +74,13 @@ void main() {
 
     expect(find.text('登入 FutureMint'), findsOneWidget);
     expect(find.text('建立帳號'), findsOneWidget);
-    expect(find.text('以訪客模式繼續'), findsOneWidget);
+    expect(find.text('先以訪客試用'), findsOneWidget);
     expect(
-      tester.getRect(find.text('以訪客模式繼續')).bottom,
+      tester.getRect(find.text('先以訪客試用')).bottom,
       lessThanOrEqualTo(tester.view.physicalSize.height),
     );
 
-    await tester.tap(find.text('以訪客模式繼續'));
+    await tester.tap(find.text('先以訪客試用'));
     await tester.pumpAndSettle();
 
     expect(find.text('訪客資料不會儲存'), findsWidgets);

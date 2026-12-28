@@ -25,4 +25,20 @@ void main() {
       last,
     );
   });
+
+  test('the next billing day stays inside the target month', () {
+    DateTime next(DateTime day, {bool yearly = false}) =>
+        nextBillingDay(day, yearly: yearly);
+    expect(next(DateTime(2027, 1, 31)), DateTime(2027, 2, 28));
+    expect(next(DateTime(2027, 12, 15)), DateTime(2028, 1, 15));
+    expect(next(DateTime(2027, 1, 31), yearly: true), DateTime(2028, 1, 31));
+    expect(next(DateTime(2028, 2, 29), yearly: true), DateTime(2029, 2, 28));
+  });
+
+  test('today is the Taipei date', () {
+    expect(
+      taipeiToday(DateTime.parse('2028-02-28T16:00:00Z')),
+      DateTime(2028, 2, 29),
+    );
+  });
 }

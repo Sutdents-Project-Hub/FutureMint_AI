@@ -4,6 +4,17 @@ DateTime toTaipeiTime(DateTime value) =>
 DateTime dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);
 
+/// Today's calendar date in Taipei, whatever the device time zone is.
+DateTime taipeiToday([DateTime? now]) =>
+    dateOnly(toTaipeiTime(now ?? DateTime.now()));
+
+/// The same day one month or one year later, kept inside the target month.
+DateTime nextBillingDay(DateTime day, {required bool yearly}) {
+  final month = day.month + (yearly ? 12 : 1);
+  final lastDay = DateTime(day.year, month + 1, 0).day;
+  return DateTime(day.year, month, day.day < lastDay ? day.day : lastDay);
+}
+
 DateTime clampPickerDate(
   DateTime value, {
   required DateTime firstDate,
@@ -24,4 +35,15 @@ String formatTaipeiDateTime(DateTime value, {bool includeYear = false}) {
   return includeYear
       ? '${taipei.year}/${taipei.month}/${taipei.day} $time'
       : '${taipei.month}/${taipei.day} $time';
+}
+
+/// Whole days from Taipei's date at [now] to the calendar date [next].
+/// Negative when overdue.
+int daysUntil(DateTime next, DateTime now) {
+  final today = taipeiToday(now);
+  return DateTime.utc(
+    next.year,
+    next.month,
+    next.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
 }

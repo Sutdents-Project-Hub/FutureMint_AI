@@ -75,9 +75,10 @@ class AiConsentStatus {
   final DateTime? grantedAt;
   final DateTime? withdrawnAt;
 
+  /// Throws unless the answer says clearly whether consent is given.
   factory AiConsentStatus.fromJson(Map<String, dynamic> json) =>
       AiConsentStatus(
-        granted: json['granted'] as bool? ?? false,
+        granted: json['granted'] as bool,
         policyVersion: json['policyVersion'] as String?,
         grantedAt: _dateOrNull(json['grantedAt']),
         withdrawnAt: _dateOrNull(json['withdrawnAt']),

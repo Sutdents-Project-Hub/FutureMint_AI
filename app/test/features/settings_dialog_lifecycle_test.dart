@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/core/models.dart';
-import 'package:futuremint_app/features/settings/settings_sheet.dart';
+import 'package:futuremint_app/app/future_mint_app.dart';
 import 'package:futuremint_app/state/app_controller.dart';
-import 'package:provider/provider.dart';
 
 import '../widget_test.dart' show createController;
 
@@ -17,24 +16,10 @@ Future<AppController> openSettings(WidgetTester tester, ThemeMode theme) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(
-    ChangeNotifierProvider.value(
-      value: controller,
-      child: MaterialApp(
-        themeMode: theme,
-        darkTheme: ThemeData.dark(),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showSettingsSheet(context),
-              child: const Text('Settings'),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.tap(find.text('Settings'));
+  controller.setThemeMode(theme);
+  await tester.pumpWidget(FutureMintApp(controller: controller));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('設定'));
   await tester.pumpAndSettle();
   return controller;
 }
@@ -62,11 +47,11 @@ void main() {
         (tester) async {
           final controller = await openSettings(tester, theme);
           final original = controller.profile!.monthlyBudgetMinor;
-          await tester.ensureVisible(find.text('編輯預算與目標'));
-          await tester.tap(find.text('編輯預算與目標'));
+          await tester.ensureVisible(find.text('預算與目標'));
+          await tester.tap(find.text('預算與目標'));
           await tester.pumpAndSettle();
           final fields = find.descendant(
-            of: find.byType(AlertDialog),
+            of: find.byType(Form),
             matching: find.byType(TextField),
           );
           await tester.enterText(fields.first, '3500');
@@ -74,10 +59,13 @@ void main() {
           if (save) {
             await tester.tap(find.text('儲存設定'));
             await finishDialogExit(tester);
+            expect(find.text('儲存設定'), findsNothing);
             expect(controller.profile!.monthlyBudgetMinor, 3500);
             expect(controller.profile!.goalSavedMinor, 600);
           } else {
-            await dismissDialog(tester);
+            await tester.tap(find.byTooltip('返回'));
+            await finishDialogExit(tester);
+            expect(find.text('儲存設定'), findsNothing);
             expect(controller.profile!.monthlyBudgetMinor, original);
           }
         },

@@ -7,6 +7,7 @@ import '../core/future_mint_repository.dart';
 import '../core/models.dart';
 import '../data/api_repository.dart';
 import 'app_controller.dart';
+import 'theme_preference.dart';
 import '../auth/service_policy.dart';
 import '../reminders/subscription_reminders.dart';
 
@@ -32,12 +33,14 @@ class SessionController extends ChangeNotifier {
     required AuthenticatedRepositoryFactory authenticatedRepository,
     required GuestRepositoryFactory guestRepository,
     SubscriptionReminders? reminders,
+    this.themePreference,
   }) : _auth = auth,
        _store = store,
        _authenticatedRepository = authenticatedRepository,
        _guestRepository = guestRepository,
        reminders = reminders ?? SubscriptionReminders();
 
+  ThemePreference? themePreference;
   final AuthGateway _auth;
   final SessionPersistence _store;
   final AuthenticatedRepositoryFactory _authenticatedRepository;
@@ -225,21 +228,27 @@ class SessionController extends ChangeNotifier {
     bool readOnly = false,
   }) async {
     if (!_isCurrent(epoch, token)) return;
+    final previous = app, previousAi = previous?.aiRevision ?? 0;
     account = nextAccount;
     if (nextAccount.verificationRequired && !nextAccount.emailVerified) {
       _disposeApp();
       status = SessionStatus.verificationRequired;
       return;
     }
-    servicePolicy = await _auth.getServicePolicy();
+    // Read first, assign after the check: a slow answer for the previous
+    // account must not overwrite the one signed in now.
+    final nextPolicy = await _auth.getServicePolicy();
     if (!_isCurrent(epoch, token)) return;
-    eligibility = await _auth.getEligibility(token);
+    servicePolicy = nextPolicy;
+    final nextEligibility = await _auth.getEligibility(token);
     if (!_isCurrent(epoch, token)) return;
+    eligibility = nextEligibility;
     if (!readOnly &&
         servicePolicy?.eligibilityRequired != false &&
         eligibility != null &&
         !eligibility!.canWrite) {
       await _clearReminders();
+      if (!_isCurrent(epoch, token)) return;
       _disposeApp();
       status = SessionStatus.eligibilityRequired;
       return;
@@ -249,9 +258,11 @@ class SessionController extends ChangeNotifier {
       status = SessionStatus.onboarding;
       return;
     }
-    final aiConsent = await _loadAiConsent(token);
+    final consent = await _loadAiConsent(token);
     if (!_isCurrent(epoch, token)) return;
-    final nextApp = AppController(
+    late final AppController nextApp;
+    nextApp = AppController(
+      themePreference: themePreference,
       repository: _authenticatedRepository(token),
       mode: AppMode.authenticated,
       accountEmail: nextAccount.email,
@@ -261,7 +272,7 @@ class SessionController extends ChangeNotifier {
           : null,
       onExit: () => _logoutFor(token, epoch),
       onUnauthorized: () => _expireSessionFor(token, epoch),
-      aiConsent: readOnly ? const AiConsentStatus.notGranted() : aiConsent,
+
       canWrite: !readOnly,
       onViewEligibility: showEligibility,
       servicePolicy: servicePolicy,
@@ -277,8 +288,9 @@ class SessionController extends ChangeNotifier {
       onAiConsentChanged: (granted) => _auth.updateVersionedAiConsent(
         token: token,
         granted: granted,
-        policyVersion: servicePolicy?.aiPolicyVersion,
+        policyVersion: nextApp.activePolicy?.aiPolicyVersion,
       ),
+      onReadAiConsent: () => _loadAiConsent(token),
       onDeleteAccount: (password) => _deleteAccountFor(token, epoch, password),
     );
     if (readOnly) {
@@ -291,6 +303,11 @@ class SessionController extends ChangeNotifier {
       return;
     }
     try {
+      await _refreshAi(nextApp, consent);
+      if (!_isCurrent(epoch, token)) {
+        nextApp.dispose();
+        return;
+      }
       await nextApp.restorePendingIntents();
       await nextApp.initialize();
     } catch (_) {
@@ -307,6 +324,9 @@ class SessionController extends ChangeNotifier {
       message = nextApp.errorMessage ?? '無法載入你的資料，請稍後再試。';
       return;
     }
+    if (previous != null && identical(app, previous)) {
+      nextApp.takeOver(previous, aiRevision: previousAi);
+    }
     _disposeApp();
     app = nextApp;
     status = SessionStatus.authenticated;
@@ -322,9 +342,11 @@ class SessionController extends ChangeNotifier {
     _notifyListeners();
     AppController? nextApp;
     try {
-      final aiConsent = await _loadAiConsent(token);
+      final consent = await _loadAiConsent(token);
       if (!_isCurrent(epoch, token)) return false;
-      nextApp = AppController(
+      late final AppController onboardingApp;
+      nextApp = onboardingApp = AppController(
+        themePreference: themePreference,
         repository: _authenticatedRepository(token),
         mode: AppMode.authenticated,
         accountEmail: nextAccount.email,
@@ -334,7 +356,8 @@ class SessionController extends ChangeNotifier {
             : null,
         onExit: () => _logoutFor(token, epoch),
         onUnauthorized: () => _expireSessionFor(token, epoch),
-        aiConsent: aiConsent,
+
+        onViewEligibility: showEligibility,
         servicePolicy: servicePolicy,
         reminders: reminders,
         onGuardianWithdrawn:
@@ -348,11 +371,14 @@ class SessionController extends ChangeNotifier {
         onAiConsentChanged: (granted) => _auth.updateVersionedAiConsent(
           token: token,
           granted: granted,
-          policyVersion: servicePolicy?.aiPolicyVersion,
+          policyVersion: onboardingApp.activePolicy?.aiPolicyVersion,
         ),
+        onReadAiConsent: () => _loadAiConsent(token),
         onDeleteAccount: (password) =>
             _deleteAccountFor(token, epoch, password),
       );
+      await _refreshAi(nextApp, consent);
+      if (!_isCurrent(epoch, token)) return false;
       await nextApp.restorePendingIntents();
       final saved = await nextApp.updateProfile(profile);
       if (!_isCurrent(epoch, token)) return false;
@@ -367,6 +393,7 @@ class SessionController extends ChangeNotifier {
         return false;
       }
       await reminders.bind(nextAccount.id);
+      if (!_isCurrent(epoch, token)) return false;
       await reminders.synchronize(nextApp.subscriptions.items);
       if (!_isCurrent(epoch, token)) return false;
       _disposeApp();
@@ -402,6 +429,7 @@ class SessionController extends ChangeNotifier {
       if (!_isCurrent(epoch)) return;
       _token = null;
       final nextApp = AppController(
+        themePreference: themePreference,
         repository: await _guestRepository(),
         mode: AppMode.guest,
         onExit: () => _logoutFor(null, epoch),
@@ -501,9 +529,10 @@ class SessionController extends ChangeNotifier {
       _eligibilityAction((token) => _auth.confirmGuardianInApp(token));
   Future<bool> refreshEligibility() => _eligibilityAction((_) async {});
   Future<void> withdrawGuardian() async {
+    final epoch = _epoch;
     await _eligibilityAction((token) async {
       await _auth.withdrawGuardian(token);
-      await _clearReminders();
+      if (_isCurrent(epoch, token)) await _clearReminders();
     });
   }
 
@@ -534,11 +563,14 @@ class SessionController extends ChangeNotifier {
         account = refreshed;
         eligibility = nextEligibility;
         servicePolicy = metadata;
-        final consent = await _loadAiConsent(token);
+        final revision = current.aiRevision;
+        final consent = await _readAiConsent(token);
         if (!_isCurrent(epoch, token)) return;
-        current.applyAiConsent(
-          current.canWrite ? consent : const AiConsentStatus.notGranted(),
-        );
+        // A choice made on this device meanwhile is newer than this answer.
+        if (current.aiRevision == revision) {
+          await _refreshAi(current, consent, keepOnFailure: true);
+        }
+        if (!_isCurrent(epoch, token) || current.busy) return;
         await current.refreshWithFeedback();
       } else {
         await _activateAuthenticated(refreshed, token, epoch);
@@ -661,9 +693,9 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> _clearReminders() async {
+  Future<void> _clearReminders({String? forget}) async {
     try {
-      await reminders.clear();
+      await reminders.clear(forget: forget);
     } catch (_) {
       notice = '本機提醒暫時無法清除，請到系統設定關閉 FutureMint AI 通知。';
     }
@@ -703,19 +735,33 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<AiConsentStatus> _loadAiConsent(String token) async {
+  /// A null [consent] means the server could not be asked just now.
+  Future<void> _refreshAi(
+    AppController target,
+    AiConsentStatus? consent, {
+    bool keepOnFailure = false,
+  }) async {
+    final revision = target.aiRevision;
+    await target.loadAiSettings(keepOnFailure: keepOnFailure);
+    if (target.aiRevision > revision + 1 || consent == null) return;
+    // Applies even while the user is saving something unrelated: a withdrawal
+    // made on another device must not wait or get lost.
+    target.applyServerConsent(consent);
+  }
+
+  /// Consent is security-sensitive: without a clear answer it counts as not
+  /// given, so failures never activate AI features.
+  Future<AiConsentStatus> _loadAiConsent(String token) async =>
+      await _readAiConsent(token) ?? const AiConsentStatus.notGranted();
+
+  /// Null when the server is briefly unavailable, which says nothing about a
+  /// consent that was confirmed earlier in this session.
+  Future<AiConsentStatus?> _readAiConsent(String token) async {
     try {
-      final consent = await _auth.getAiConsent(token);
-      if (servicePolicy != null &&
-          (!servicePolicy!.reviewed ||
-              consent.policyVersion != servicePolicy!.aiPolicyVersion)) {
-        return const AiConsentStatus.notGranted();
-      }
-      return consent;
+      return await _auth.getAiConsent(token);
     } catch (error) {
       if (_isExpiredSession(error)) rethrow;
-      // Consent is security-sensitive: network or server failures must not
-      // activate AI features locally.
+      if (error is ApiException && error.retryable) return null;
       return const AiConsentStatus.notGranted();
     }
   }
@@ -752,7 +798,9 @@ class SessionController extends ChangeNotifier {
           pendingWarning = '帳號已刪除，但裝置仍有舊待確認資訊；請清除 App 本機資料。';
         }
       }
-      if (_isCurrent(epoch, token)) await _clearReminders();
+      if (_isCurrent(epoch, token)) {
+        await _clearReminders(forget: deletedAccountId);
+      }
       if (!_isCurrent(epoch)) return;
       String? storageWarning = pendingWarning;
       try {

@@ -1,3 +1,4 @@
+import 'package:futuremint_app/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/auth/auth_models.dart';
@@ -117,8 +118,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('設定'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('編輯預算與目標'));
-      await tester.tap(find.text('編輯預算與目標'));
+      await tester.ensureVisible(find.text('預算與目標'));
+      await tester.tap(find.text('預算與目標'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('設定預算與目標'), findsOneWidget);
@@ -126,7 +127,7 @@ void main() {
       await tester.ensureVisible(find.text('目標日期'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       expect(find.text('設定預算與目標'), findsNothing);
       expect(controller.profile, same(initialProfile));
@@ -177,19 +178,10 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: controller,
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => showSettingsSheet(context),
-                child: const Text('開啟設定'),
-              ),
-            ),
-          ),
-        ),
+        child: MaterialApp(home: const SettingsScreen()),
       ),
     );
-    await tester.tap(find.text('開啟設定'));
+
     await tester.pumpAndSettle();
 
     expect(find.textContaining('FutureSeed 是教育模擬'), findsOneWidget);
@@ -212,28 +204,20 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: controller,
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => showSettingsSheet(context),
-                child: const Text('開啟設定'),
-              ),
-            ),
-          ),
-        ),
+        child: MaterialApp(home: const SettingsScreen()),
       ),
     );
-    await tester.tap(find.text('開啟設定'));
+
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-ai-consent')), findsOneWidget);
     expect(find.byKey(const Key('delete-account-action')), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('settings-ai-consent')));
     await tester.tap(find.byKey(const Key('settings-ai-consent')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ai-consent-disclosure')), findsOneWidget);
-    expect(find.text('第三方服務：量界智算。'), findsOneWidget);
+    expect(find.text('第三方服務：OpenAI。'), findsOneWidget);
     expect(find.text('合成政策測試資料'), findsOneWidget);
     expect(find.textContaining('test recipient'), findsOneWidget);
     expect(

@@ -58,7 +58,7 @@ void main() {
         await tester.tap(find.text('確認儲存'));
         await tester.pumpAndSettle();
         expect(find.text('請填入名稱。'), findsOneWidget);
-        expect(find.text('請填入正確金額。'), findsOneWidget);
+        expect(find.text('請輸入 1 到 1 億之間的整數金額。'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       await fillSubscription(tester);
@@ -86,5 +86,18 @@ void main() {
     Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
     await finishExit(tester);
     expect(controller.subscriptions.items.length, originalCount);
+  });
+
+  testWidgets('subscription amounts above the service limit are refused', (
+    tester,
+  ) async {
+    final controller = await openEditor(tester);
+    final before = controller.subscriptions.items.length;
+    await fillSubscription(tester);
+    await tester.enterText(find.byType(TextFormField).at(1), '100000001');
+    await tester.tap(find.text('確認儲存'));
+    await tester.pumpAndSettle();
+    expect(find.text('請輸入 1 到 1 億之間的整數金額。'), findsOneWidget);
+    expect(controller.subscriptions.items.length, before);
   });
 }

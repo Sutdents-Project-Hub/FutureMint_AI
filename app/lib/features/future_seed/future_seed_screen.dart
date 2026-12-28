@@ -1,441 +1,582 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
+import '../../app/app_router.dart';
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
+import '../../shared/app_page.dart';
 import '../../shared/money_text.dart';
+import '../../shared/status_notices.dart';
 import '../../state/app_controller.dart';
+import '../learning/coach_chat_card.dart';
 import 'investment_chart.dart';
 
 class FutureSeedScreen extends StatefulWidget {
   const FutureSeedScreen({super.key});
+
   @override
   State<FutureSeedScreen> createState() => _FutureSeedScreenState();
 }
 
 class _FutureSeedScreenState extends State<FutureSeedScreen> {
-  final _resultsKey = GlobalKey();
-  double initial = 4200;
-  double monthly = 500;
-  double years = 5;
-  InvestmentScenarioId selectedId = InvestmentScenarioId.balanced;
+  static const _coachTopics = <String, String>{
+    'risk': '波動風險',
+    'compound': '複利存錢',
+    'general': '我的情境',
+  };
 
-  void _showResults() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final resultsContext = _resultsKey.currentContext;
-      if (resultsContext != null) {
-        Scrollable.ensureVisible(resultsContext, alignment: 0);
-      }
+  static const _quickPrompts = <CoachQuickPrompt>[
+    (label: '為什麼中間掉下去？', topic: 'risk', question: '為什麼這條線中間掉下去了？'),
+    (label: '什麼是分散風險？', topic: 'risk', question: '什麼是分散風險？'),
+    (label: '複利怎麼發生？', topic: 'compound', question: '複利怎麼發生？'),
+  ];
+
+  final _scrollController = ScrollController();
+  double _initial = 4200;
+  double _monthly = 500;
+  double _years = 5;
+  InvestmentScenarioId _selectedId = InvestmentScenarioId.balanced;
+  int? _inspectedYear;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSimulation(AppController controller) async {
+    await controller.runInvestmentSimulation(
+      initialAmountMinor: _initial.round(),
+      monthlyContributionMinor: _monthly.round(),
+      years: _years.round(),
+    );
+    if (!mounted ||
+        controller.errorMessage != null ||
+        controller.investmentSimulation == null) {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    setState(() {
+      _inspectedYear = controller.investmentSimulation!.years;
     });
+    if (_scrollController.hasClients) {
+      final reduced = MediaQuery.disableAnimationsOf(context);
+      if (reduced) {
+        _scrollController.jumpTo(0);
+      } else {
+        await _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
     final simulation = controller.investmentSimulation;
-    final gutter = FutureMintTokens.pageGutter(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        FutureMintTokens.space5,
-        gutter,
-        FutureMintTokens.space7,
+    final activeYear = simulation == null
+        ? null
+        : (_inspectedYear ?? simulation.years).clamp(0, simulation.years);
+
+    return AppPage(
+      title: '未來',
+      root: true,
+      scrollController: _scrollController,
+      bottomAction: FilledButton(
+        key: const Key('future-seed-run-button'),
+        onPressed: controller.busy ? null : () => _runSimulation(controller),
+        child: controller.busy
+            ? const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: FutureMintTokens.space2),
+                  Text('試算中…'),
+                ],
+              )
+            : const Text('開始試算'),
       ),
-      child: ResponsivePageCanvas(
-        compactMaxWidth: FutureMintTokens.contentCanvas,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (AiConsentNotice.shouldShow(controller)) ...[
+          const AiConsentNotice(),
+          const SizedBox(height: FutureMintTokens.cardGap),
+        ],
+        _MainSimulationCard(
+          simulation: simulation,
+          previewMonthly: _monthly.round(),
+          previewYears: _years.round(),
+          selectedId: _selectedId,
+          inspectedYear: activeYear,
+          onSelected: (value) => setState(() => _selectedId = value),
+          onYearInspected: (year) => setState(() => _inspectedYear = year),
+        ),
+        const SizedBox(height: FutureMintTokens.cardGap),
+        _ControlsCard(
+          initial: _initial,
+          monthly: _monthly,
+          years: _years,
+          busy: controller.busy,
+          onInitial: (value) => setState(() => _initial = value),
+          onMonthly: (value) => setState(() => _monthly = value),
+          onYears: (value) => setState(() => _years = value),
+          onPreset: (nextInitial, nextMonthly, nextYears) => setState(() {
+            _initial = nextInitial;
+            _monthly = nextMonthly;
+            _years = nextYears;
+          }),
+        ),
+        const SizedBox(height: FutureMintTokens.sectionGap),
+        _InvestmentLabEntryCard(
+          onOpen: () => openAppPath(context, '/future-seed/investment-lab'),
+        ),
+        const SizedBox(height: FutureMintTokens.sectionGap),
+        CoachChatCard(
+          key: const Key('future-seed-coach-card'),
+          questionFieldKey: const Key('future-seed-coach-question'),
+          sendButtonKey: const Key('ask-future-seed-coach'),
+          replyKey: const Key('future-seed-coach-reply'),
+          topics: _coachTopics,
+          initialTopic: 'risk',
+          quickPrompts: _quickPrompts,
+          hintText: '例如：如果中間下跌，我應該觀察什麼？',
+          reply: controller.coachReply,
+          busy: controller.busy,
+          onAsk: (topic, question, style) => controller.askCoach(
+            topic: topic,
+            question: question,
+            style: style,
+            scenarioId: _selectedId,
+            selectedYear: activeYear,
+          ),
+        ),
+        const SizedBox(height: FutureMintTokens.sectionGap),
+        Text(
+          '教育情境僅供理財學習，這不是報酬預測，AI 可能出錯，不構成投資建議。',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _MainSimulationCard extends StatelessWidget {
+  const _MainSimulationCard({
+    required this.simulation,
+    required this.previewMonthly,
+    required this.previewYears,
+    required this.selectedId,
+    required this.inspectedYear,
+    required this.onSelected,
+    required this.onYearInspected,
+  });
+
+  final InvestmentSimulation? simulation;
+  final int previewMonthly;
+  final int previewYears;
+  final InvestmentScenarioId selectedId;
+  final int? inspectedYear;
+  final ValueChanged<InvestmentScenarioId> onSelected;
+  final ValueChanged<int> onYearInspected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final current = simulation;
+    if (current == null) {
+      final largeText = FutureMintTokens.largeText(context);
+      return SoftCard(
+        key: const Key('future-seed-empty-state'),
+        borderWidth: 1,
+        child: Row(
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const PageHeading(
-                  kicker: 'FutureSeed 教育模擬',
-                  title: '讓省下來的錢，遇見時間、紀律與風險',
-                  description: '比較三條合成路徑的成長與下跌，再用金融教育內容看懂現象。這不是報酬預測。',
-                  accent: FutureMintTokens.teal,
-                ),
-                const _FutureSeedDecorationStrip(),
-                const SizedBox(height: FutureMintTokens.space5),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide =
-                        constraints.maxWidth >= 860 &&
-                        MediaQuery.textScalerOf(context).scale(1) < 1.5;
-                    final controls = _Controls(
-                      initial: initial,
-                      monthly: monthly,
-                      years: years,
-                      onInitial: controller.busy
-                          ? null
-                          : (value) => setState(() => initial = value),
-                      onMonthly: controller.busy
-                          ? null
-                          : (value) => setState(() => monthly = value),
-                      onYears: controller.busy
-                          ? null
-                          : (value) => setState(() => years = value),
-                      onPreset: controller.busy
-                          ? null
-                          : (nextInitial, nextMonthly, nextYears) =>
-                                setState(() {
-                                  initial = nextInitial;
-                                  monthly = nextMonthly;
-                                  years = nextYears;
-                                }),
-                      onRun: controller.busy
-                          ? null
-                          : () async {
-                              await controller.runInvestmentSimulation(
-                                initialAmountMinor: initial.round(),
-                                monthlyContributionMinor: monthly.round(),
-                                years: years.round(),
-                              );
-                              if (!wide &&
-                                  controller.errorMessage == null &&
-                                  controller.investmentSimulation != null) {
-                                _showResults();
-                              }
-                            },
-                    );
-                    final results = _SimulationResults(
-                      key: _resultsKey,
-                      simulation: simulation,
-                      selectedId: selectedId,
-                      coachReply: controller.coachReply,
-                      busy: controller.busy,
-                      onSelected: (value) => setState(() => selectedId = value),
-                      onAsk: (topic, question, style) => controller.askCoach(
-                        topic: topic,
-                        question: question,
-                        style: style,
-                        scenarioId: selectedId,
-                      ),
-                    );
-                    if (wide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(width: 320, child: controls),
-                          const SizedBox(width: FutureMintTokens.space5),
-                          Expanded(child: results),
-                        ],
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        controls,
-                        const SizedBox(height: FutureMintTokens.space5),
-                        results,
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: FutureMintTokens.space5),
-                _FutureSeedEntryCard(
-                  onOpen: () => context.go('/future-seed/investment-lab'),
-                ),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '每月存 ${formatTwd(previewMonthly)}，$previewYears 年後',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: FutureMintTokens.space2),
+                  Text(
+                    '調整下方金額與年數，按「開始試算」比較三條教育情境。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
+            if (!largeText) ...[
+              const SizedBox(width: FutureMintTokens.space3),
+              Image.asset(
+                'assets/images/mascot_future_teal.webp',
+                width: 76,
+                height: 76,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
+            ],
           ],
         ),
+      );
+    }
+
+    final selected = current.scenarios.firstWhere(
+      (scenario) => scenario.id == selectedId,
+      orElse: () => current.scenarios.firstWhere(
+        (scenario) => scenario.id == InvestmentScenarioId.balanced,
+        orElse: () => current.scenarios.first,
+      ),
+    );
+    final activeYear = (inspectedYear ?? current.years).clamp(0, current.years);
+    final inspectedPoint = selected.yearlyPoints.firstWhere(
+      (point) => point.year == activeYear,
+      orElse: () => selected.yearlyPoints.last,
+    );
+    final pointGrowth =
+        inspectedPoint.balanceMinor - inspectedPoint.principalMinor;
+    final colors = InvestmentScenarioChart.colorsFor(context);
+
+    return SoftCard(
+      key: const Key('future-seed-main-card'),
+      borderWidth: 1,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '每月存 ${formatTwd(current.monthlyContributionMinor)}，${current.years} 年後',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: FutureMintTokens.space1),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(
+              selected.endingBalanceMinor,
+              key: const Key('future-seed-hero-amount'),
+              style: theme.textTheme.displaySmall?.copyWith(
+                fontSize: 38,
+                color: FutureMintTokens.brandInk(context),
+              ),
+            ),
+          ),
+          const SizedBox(height: FutureMintTokens.space1),
+          Text(
+            '${selected.title} · 假設年化 ${selected.assumedAnnualRatePercent}% · ${selected.riskLabel}'
+            '${current.initialAmountMinor > 0 ? '（含已存 ${formatTwd(current.initialAmountMinor)}）' : ''}',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: FutureMintTokens.space4),
+          Wrap(
+            spacing: FutureMintTokens.space5,
+            runSpacing: FutureMintTokens.space3,
+            children: [
+              _SummaryMetric(
+                label: '投入本金',
+                value: formatTwd(selected.principalMinor),
+              ),
+              _SummaryMetric(
+                label: '假設成長',
+                value: formatTwd(selected.growthMinor, showPlus: true),
+                valueColor: selected.growthMinor >= 0
+                    ? FutureMintTokens.positiveInk(context)
+                    : FutureMintTokens.dangerInk(context),
+              ),
+              _SummaryMetric(
+                label: '最大回落',
+                value: '${selected.maxDrawdownPercent}%',
+              ),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: FutureMintTokens.space3),
+            child: Divider(),
+          ),
+          _YearInspectionBar(
+            year: inspectedPoint.year,
+            maxYears: current.years,
+            balanceMinor: inspectedPoint.balanceMinor,
+            principalMinor: inspectedPoint.principalMinor,
+            growthMinor: pointGrowth,
+            eventLabel: inspectedPoint.eventLabel,
+            onYearChanged: onYearInspected,
+          ),
+          const SizedBox(height: FutureMintTokens.space3),
+          SizedBox(
+            height: 240,
+            child: InvestmentScenarioChart(
+              scenarios: current.scenarios,
+              selectedId: selected.id,
+              inspectedYear: activeYear,
+              onSelected: onSelected,
+              onYearInspected: onYearInspected,
+            ),
+          ),
+          const SizedBox(height: FutureMintTokens.space4),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth < 295 ||
+                  FutureMintTokens.largeText(context);
+              if (compact) {
+                return Wrap(
+                  spacing: FutureMintTokens.space2,
+                  runSpacing: FutureMintTokens.space2,
+                  children: [
+                    for (final (index, scenario) in current.scenarios.indexed)
+                      ChoiceChip(
+                        avatar: Icon(
+                          scenario.id == selected.id
+                              ? Icons.check_circle_rounded
+                              : Icons.circle,
+                          size: scenario.id == selected.id ? 16 : 10,
+                          color: colors[index % colors.length],
+                        ),
+                        label: Text(scenario.title),
+                        selected: scenario.id == selected.id,
+                        onSelected: (_) => onSelected(scenario.id),
+                      ),
+                  ],
+                );
+              }
+              return SegmentedButton<InvestmentScenarioId>(
+                showSelectedIcon: true,
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: FutureMintTokens.space2),
+                  ),
+                ),
+                segments: [
+                  for (final scenario in current.scenarios)
+                    ButtonSegment(
+                      value: scenario.id,
+                      label: Text(
+                        scenario.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                selected: {selected.id},
+                onSelectionChanged: (values) => onSelected(values.first),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 }
 
-class _FutureSeedEntryCard extends StatelessWidget {
-  const _FutureSeedEntryCard({required this.onOpen});
-
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final floatMascot =
-          constraints.maxWidth >= 860 &&
-          MediaQuery.textScalerOf(context).scale(1) < 1.3;
-      final card = SoftCard(
-        key: const Key('investment-lab-entry'),
-        color: Theme.of(context).brightness == Brightness.dark
-            ? FutureMintTokens.darkSurfaceRaised
-            : FutureMintTokens.lavenderSoft,
-        child: _InvestmentLabEntry(
-          onOpen: onOpen,
-          showInlineMascot: !floatMascot,
-        ),
-      );
-      if (!floatMascot) return card;
-
-      // The original student layout lets this mascot peek over the card.
-      // The top padding is deliberately reserved so it cannot reach the page
-      // heading, while the card's inline content reserves the right column.
-      return Padding(
-        padding: const EdgeInsets.only(top: 60),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            card,
-            Positioned(
-              top: -60,
-              right: 24,
-              child: IgnorePointer(
-                child: Image.asset(
-                  'assets/images/mascot_future_purple.png',
-                  width: 260,
-                  height: 260,
-                  fit: BoxFit.contain,
-                  excludeFromSemantics: true,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-class _InvestmentLabEntry extends StatelessWidget {
-  const _InvestmentLabEntry({
-    required this.onOpen,
-    this.showInlineMascot = true,
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric({
+    required this.label,
+    required this.value,
+    this.valueColor,
   });
 
-  final VoidCallback onOpen;
-  final bool showInlineMascot;
+  final String label;
+  final String value;
+  final Color? valueColor;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact =
-          constraints.maxWidth < 860 ||
-          MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-      final copy = ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodySmall),
+        const SizedBox(height: FutureMintTokens.space1),
+        Text(
+          value,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: valueColor,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _YearInspectionBar extends StatelessWidget {
+  const _YearInspectionBar({
+    required this.year,
+    required this.maxYears,
+    required this.balanceMinor,
+    required this.principalMinor,
+    required this.growthMinor,
+    required this.eventLabel,
+    required this.onYearChanged,
+  });
+
+  final int year;
+  final int maxYears;
+  final int balanceMinor;
+  final int principalMinor;
+  final int growthMinor;
+  final String? eventLabel;
+  final ValueChanged<int> onYearChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      key: const Key('future-seed-year-detail'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            Text('想實際練習虛擬買賣？', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: FutureMintTokens.space2),
-            const Text('進入投資練習場，使用證交所盤後行情、虛擬資金與市場事件骰子練習配置與風險。'),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '第 $year 年 · ${formatTwd(balanceMinor)}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    '本金 ${formatTwd(principalMinor)} · 成長 ${formatTwd(growthMinor, showPlus: true)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '上一年',
+              onPressed: year > 0 ? () => onYearChanged(year - 1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            IconButton(
+              tooltip: '下一年',
+              onPressed: year < maxYears ? () => onYearChanged(year + 1) : null,
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
           ],
         ),
-      );
-      final mascot = Image.asset(
-        'assets/images/mascot_future_purple.png',
-        width: compact ? 152 : 204,
-        height: compact ? 152 : 204,
-        fit: BoxFit.contain,
-        excludeFromSemantics: true,
-      );
-      final action = FilledButton.icon(
-        onPressed: onOpen,
-        icon: const Icon(Icons.account_balance_wallet_outlined),
-        label: const Text('進入投資練習場'),
-      );
-      if (!showInlineMascot) {
-        return SizedBox(
-          height: 230,
-          child: Stack(
-            children: [
-              Padding(padding: const EdgeInsets.only(right: 260), child: copy),
-              Align(alignment: Alignment.bottomRight, child: action),
-            ],
-          ),
-        );
-      }
-      if (compact && MediaQuery.textScalerOf(context).scale(1) < 1.3) {
-        // Phone: the mascot waves from its own column beside the invitation.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: copy),
-                const SizedBox(width: FutureMintTokens.space2),
-                Image.asset(
-                  'assets/images/mascot_future_purple.png',
-                  width: 112,
-                  height: 112,
-                  fit: BoxFit.contain,
-                  excludeFromSemantics: true,
-                ),
-              ],
+        if (eventLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: FutureMintTokens.space1),
+            child: Text(
+              '情境事件：$eventLabel',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: FutureMintTokens.brandInk(context),
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            const SizedBox(height: FutureMintTokens.space4),
-            action,
-          ],
-        );
-      }
-      if (compact) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            copy,
-            const SizedBox(height: FutureMintTokens.space2),
-            Align(alignment: Alignment.centerRight, child: mascot),
-            const SizedBox(height: FutureMintTokens.space2),
-            action,
-          ],
-        );
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: copy),
-          const SizedBox(width: FutureMintTokens.space4),
-          Column(children: [mascot, const SizedBox(height: 4), action]),
-        ],
-      );
-    },
-  );
+          ),
+      ],
+    );
+  }
 }
 
-class _FutureSeedDecorationStrip extends StatelessWidget {
-  const _FutureSeedDecorationStrip();
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerRight,
-    child: Padding(
-      padding: const EdgeInsets.only(top: FutureMintTokens.space1),
-      child: Wrap(
-        spacing: FutureMintTokens.space2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: const [
-          Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white54),
-          _FutureSeedDiamond(size: 15, color: FutureMintTokens.lavenderInk),
-          _FutureSeedCircle(size: 13, color: FutureMintTokens.teal),
-          Icon(Icons.auto_awesome_rounded, size: 12, color: Colors.white38),
-        ],
-      ),
-    ),
-  );
-}
-
-class _FutureSeedDiamond extends StatelessWidget {
-  const _FutureSeedDiamond({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Transform.rotate(
-    angle: 0.785398,
-    child: Container(width: size, height: size, color: color),
-  );
-}
-
-class _FutureSeedCircle extends StatelessWidget {
-  const _FutureSeedCircle({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-  );
-}
-
-class _Controls extends StatelessWidget {
-  const _Controls({
+class _ControlsCard extends StatelessWidget {
+  const _ControlsCard({
     required this.initial,
     required this.monthly,
     required this.years,
+    required this.busy,
     required this.onInitial,
     required this.onMonthly,
     required this.onYears,
-    required this.onRun,
     required this.onPreset,
   });
+
   final double initial;
   final double monthly;
   final double years;
-  final ValueChanged<double>? onInitial;
-  final ValueChanged<double>? onMonthly;
-  final ValueChanged<double>? onYears;
-  final VoidCallback? onRun;
-  final void Function(double initial, double monthly, double years)? onPreset;
+  final bool busy;
+  final ValueChanged<double> onInitial;
+  final ValueChanged<double> onMonthly;
+  final ValueChanged<double> onYears;
+  final void Function(double initial, double monthly, double years) onPreset;
+
+  static const _presets = [
+    ('從零開始', 0.0, 300.0, 3.0),
+    ('穩定累積', 4200.0, 500.0, 5.0),
+    ('長期目標', 0.0, 1000.0, 10.0),
+  ];
+
+  bool _matchesPreset(double pInitial, double pMonthly, double pYears) =>
+      initial.round() == pInitial.round() &&
+      monthly.round() == pMonthly.round() &&
+      years.round() == pYears.round();
+
   @override
-  Widget build(BuildContext context) => SoftCard(
+  Widget build(BuildContext context) => SectionCard(
     key: const Key('future-seed-controls'),
-    borderWidth: 1,
-    color: Theme.of(context).brightness == Brightness.dark
-        ? FutureMintTokens.darkSurfaceRaised
-        : FutureMintTokens.lavenderSoft,
+    title: '試算條件',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('你的教育情境', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: FutureMintTokens.space4),
-        _SliderField(
-          label: '已經省下來',
-          valueLabel: formatTwd(initial.round()),
-          value: initial,
-          min: 0,
-          max: 20000,
-          step: 500,
-          onChanged: onInitial,
-        ),
-        _SliderField(
-          label: '每月持續投入',
-          valueLabel: formatTwd(monthly.round()),
-          value: monthly,
-          min: 100,
-          max: 5000,
-          step: 100,
-          onChanged: onMonthly,
-        ),
-        _SliderField(
-          label: '持續期間',
-          valueLabel: '${years.round()} 年',
-          value: years,
-          min: 1,
-          max: 20,
-          step: 1,
-          onChanged: onYears,
-        ),
-        const SizedBox(height: FutureMintTokens.space2),
-        FilledButton.icon(
-          onPressed: onRun,
-          icon: const Icon(Icons.show_chart_rounded),
-          label: const Text('開始教育試算'),
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        Text('快速套用一個情境', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: FutureMintTokens.space2),
         Wrap(
           spacing: FutureMintTokens.space2,
           runSpacing: FutureMintTokens.space2,
           children: [
-            ActionChip(
-              label: const Text('從零開始'),
-              onPressed: onPreset == null ? null : () => onPreset!(0, 300, 3),
-            ),
-            ActionChip(
-              label: const Text('穩定累積'),
-              onPressed: onPreset == null
-                  ? null
-                  : () => onPreset!(4200, 500, 5),
-            ),
-            ActionChip(
-              label: const Text('長期目標'),
-              onPressed: onPreset == null ? null : () => onPreset!(0, 1000, 10),
-            ),
+            for (final (label, pInitial, pMonthly, pYears) in _presets)
+              ChoiceChip(
+                avatar: _matchesPreset(pInitial, pMonthly, pYears)
+                    ? const Icon(Icons.check_rounded, size: 16)
+                    : null,
+                label: Text(label),
+                selected: _matchesPreset(pInitial, pMonthly, pYears),
+                onSelected: busy
+                    ? null
+                    : (_) => onPreset(pInitial, pMonthly, pYears),
+              ),
           ],
         ),
         const SizedBox(height: FutureMintTokens.space3),
-        Text(
-          '不使用真實股票、不下單，也不預測市場。',
-          style: Theme.of(context).textTheme.bodySmall,
+        _SliderField(
+          fieldKey: 'initial',
+          label: '已存金額',
+          unit: '元',
+          format: formatTwd,
+          value: initial,
+          min: 0,
+          max: 20000,
+          step: 500,
+          onChanged: busy ? null : onInitial,
+        ),
+        _SliderField(
+          fieldKey: 'monthly',
+          label: '每月存入',
+          unit: '元',
+          format: formatTwd,
+          value: monthly,
+          min: 100,
+          max: 5000,
+          step: 100,
+          onChanged: busy ? null : onMonthly,
+        ),
+        _SliderField(
+          fieldKey: 'years',
+          label: '持續年數',
+          unit: '年',
+          format: (value) => '$value 年',
+          value: years,
+          min: 1,
+          max: 20,
+          step: 1,
+          isLast: true,
+          onChanged: busy ? null : onYears,
         ),
       ],
     ),
@@ -444,473 +585,302 @@ class _Controls extends StatelessWidget {
 
 class _SliderField extends StatelessWidget {
   const _SliderField({
+    required this.fieldKey,
     required this.label,
-    required this.valueLabel,
+    required this.unit,
+    required this.format,
     required this.value,
     required this.min,
     required this.max,
     required this.step,
     required this.onChanged,
+    this.isLast = false,
   });
+
+  final String fieldKey;
   final String label;
-  final String valueLabel;
+  final String unit;
+  final String Function(int value) format;
   final double value;
   final double min;
   final double max;
   final double step;
   final ValueChanged<double>? onChanged;
-  double _snap(double nextValue) => (nextValue / step).round() * step;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: FutureMintTokens.space2),
-    child: Column(
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(label)),
-            Text(
-              valueLabel,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 4,
-            trackShape: const RoundedRectSliderTrackShape(),
-            tickMarkShape: SliderTickMarkShape.noTickMark,
-            activeTrackColor: Theme.of(context).colorScheme.primary,
-            inactiveTrackColor: Theme.of(
-              context,
-            ).colorScheme.primary.withValues(alpha: 0.32),
-          ),
-          child: Slider(
-            // Align the track with the label row; 22 + 22 + track keeps the
-            // 48dp touch height.
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 22),
-            value: value,
-            min: min,
-            max: max,
-            label: valueLabel,
-            semanticFormatterCallback: (_) => '$label，$valueLabel',
-            onChanged: onChanged == null
-                ? null
-                : (nextValue) => onChanged!(_snap(nextValue)),
-          ),
-        ),
-      ],
-    ),
-  );
-}
+  final bool isLast;
 
-class _SimulationResults extends StatelessWidget {
-  const _SimulationResults({
-    super.key,
-    required this.simulation,
-    required this.selectedId,
-    required this.coachReply,
-    required this.busy,
-    required this.onSelected,
-    required this.onAsk,
-  });
-  final InvestmentSimulation? simulation;
-  final InvestmentScenarioId selectedId;
-  final CoachReply? coachReply;
-  final bool busy;
-  final ValueChanged<InvestmentScenarioId> onSelected;
-  final void Function(String topic, String question, String style) onAsk;
-  @override
-  Widget build(BuildContext context) {
-    if (simulation == null) {
-      return SoftCard(
-        key: const Key('future-seed-empty-state'),
-        child: Column(
-          children: [
-            Image.asset(
-              'assets/images/mascot_future_teal.png',
-              width: 72,
-              height: 72,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(height: FutureMintTokens.space4),
-            const Text('調整省下的金額與時間，開始比較三條教育路徑。', textAlign: TextAlign.center),
-          ],
-        ),
-      );
+  String get valueLabel => format(value.round());
+
+  double _snap(double nextValue) =>
+      ((nextValue / step).round() * step).clamp(min, max);
+
+  Future<void> _openDirectInput(BuildContext context) async {
+    final callback = onChanged;
+    if (callback == null) return;
+    final next = await showDialog<int>(
+      context: context,
+      builder: (_) => _DirectNumberInputDialog(
+        label: label,
+        unit: unit,
+        initialValue: value.round(),
+        min: min.round(),
+        max: max.round(),
+      ),
+    );
+    if (next != null) {
+      callback(next.toDouble());
     }
-    final selected = simulation!.scenarios.firstWhere(
-      (scenario) => scenario.id == selectedId,
-      orElse: () => simulation!.scenarios.first,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SoftCard(
-          borderWidth: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('時間與風險曲線', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: FutureMintTokens.space2),
-              const Text('點曲線或下方名稱切換情境。'),
-              const SizedBox(height: FutureMintTokens.space4),
-              SizedBox(
-                height: 280,
-                child: InvestmentScenarioChart(
-                  scenarios: simulation!.scenarios,
-                  selectedId: selected.id,
-                  onSelected: onSelected,
-                ),
-              ),
-              const SizedBox(height: FutureMintTokens.space3),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact =
-                      constraints.maxWidth < 520 ||
-                      MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-                  if (compact) {
-                    return Wrap(
-                      spacing: FutureMintTokens.space2,
-                      runSpacing: FutureMintTokens.space2,
-                      children: [
-                        for (final (index, scenario)
-                            in simulation!.scenarios.indexed)
-                          // The dot doubles as the chart legend for each line.
-                          ChoiceChip(
-                            avatar: Icon(
-                              scenario.id == selected.id
-                                  ? Icons.check_circle_rounded
-                                  : Icons.circle,
-                              size: scenario.id == selected.id ? 16 : 12,
-                              color: InvestmentScenarioChart.colorsFor(
-                                context,
-                              )[index % 3],
-                            ),
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            labelPadding: const EdgeInsets.only(
-                              left: FutureMintTokens.space1,
-                              right: FutureMintTokens.space2,
-                            ),
-                            label: Text(scenario.title),
-                            selected: scenario.id == selected.id,
-                            onSelected: (_) => onSelected(scenario.id),
-                          ),
-                      ],
-                    );
-                  }
-                  return SegmentedButton<InvestmentScenarioId>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final scenario in simulation!.scenarios)
-                        ButtonSegment(
-                          value: scenario.id,
-                          label: Text(scenario.title),
-                        ),
-                    ],
-                    selected: {selected.id},
-                    onSelectionChanged: (value) => onSelected(value.first),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: FutureMintTokens.space4),
-        _ScenarioDetails(scenario: selected),
-        const SizedBox(height: FutureMintTokens.space4),
-        _AiReadingCompanion(reply: coachReply, busy: busy, onAsk: onAsk),
-        const SizedBox(height: FutureMintTokens.space3),
-        Text(
-          simulation!.disclaimer,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    );
   }
-}
 
-class _ScenarioDetails extends StatelessWidget {
-  const _ScenarioDetails({required this.scenario});
-  final InvestmentScenario scenario;
   @override
   Widget build(BuildContext context) {
-    final events = scenario.yearlyPoints
-        .where((point) => point.eventLabel != null)
-        .toList();
-    return SoftCard(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? FutureMintTokens.darkSurfaceRaised
-          : FutureMintTokens.mintSoft,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final valueControl = Semantics(
+      button: onChanged != null,
+      label: '直接輸入$label，目前 $valueLabel',
+      child: InkWell(
+        key: Key('future-seed-value-$fieldKey'),
+        onTap: onChanged == null ? null : () => _openDirectInput(context),
+        borderRadius: BorderRadius.circular(FutureMintTokens.radiusSmall),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Align(
+            alignment: Alignment.centerRight,
+            widthFactor: 1,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      valueLabel,
+                      textAlign: TextAlign.right,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: FutureMintTokens.brandInk(context),
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: FutureMintTokens.space1),
+                Icon(
+                  Icons.edit_outlined,
+                  size: 15,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : FutureMintTokens.space2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: FutureMintTokens.space3,
-            runSpacing: FutureMintTokens.space2,
+          Row(
             children: [
-              Text(
-                scenario.title,
-                style: Theme.of(context).textTheme.titleLarge,
+              Expanded(
+                flex: 5,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Text(
-                  '${scenario.assumedAnnualRatePercent}% · ${scenario.riskLabel}',
+              const SizedBox(width: FutureMintTokens.space2),
+              Expanded(
+                flex: 6,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: valueControl,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: FutureMintTokens.space2),
-          Text(scenario.description),
-          const SizedBox(height: FutureMintTokens.space4),
-          Wrap(
-            spacing: FutureMintTokens.space5,
-            runSpacing: FutureMintTokens.space4,
-            children: [
-              _Metric(label: '投入本金', value: formatTwd(scenario.principalMinor)),
-              _Metric(label: '假設成長', value: formatTwd(scenario.growthMinor)),
-              _Metric(
-                label: '期末可能金額',
-                value: formatTwd(scenario.endingBalanceMinor),
-              ),
-              _Metric(label: '最大回落', value: '${scenario.maxDrawdownPercent}%'),
-            ],
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 6,
+              trackShape: const _EdgeAlignedSliderTrackShape(),
+              tickMarkShape: SliderTickMarkShape.noTickMark,
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              activeTrackColor: scheme.primary,
+              inactiveTrackColor: scheme.primary.withValues(alpha: .24),
+            ),
+            child: Slider(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              label: valueLabel,
+              // Screen readers announce the value they are about to set.
+              semanticFormatterCallback: (next) =>
+                  '$label，${format(_snap(next).round())}',
+              onChanged: onChanged == null
+                  ? null
+                  : (nextValue) => onChanged!(_snap(nextValue)),
+            ),
           ),
-          if (events.isNotEmpty) ...[
-            const SizedBox(height: FutureMintTokens.space4),
-            for (final point in events)
-              Padding(
-                padding: const EdgeInsets.only(bottom: FutureMintTokens.space2),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.south_east_rounded, size: 20),
-                    const SizedBox(width: FutureMintTokens.space2),
-                    Expanded(
-                      child: Text('第 ${point.year} 年：${point.eventLabel}'),
-                    ),
-                  ],
-                ),
-              ),
-          ],
         ],
       ),
     );
   }
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
-  final String label;
-  final String value;
+/// Aligns the slider track flush with the card's left and right inner edges.
+class _EdgeAlignedSliderTrackShape extends RoundedRectSliderTrackShape {
+  const _EdgeAlignedSliderTrackShape();
+
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minWidth: 132),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: FutureMintTokens.space1),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    ),
-  );
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final trackHeight = sliderTheme.trackHeight ?? 6;
+    final trackTop = offset.dy + (parentBox.size.height - trackHeight) / 2;
+    return Rect.fromLTWH(
+      offset.dx,
+      trackTop,
+      parentBox.size.width,
+      trackHeight,
+    );
+  }
 }
 
-class _AiReadingCompanion extends StatefulWidget {
-  const _AiReadingCompanion({
-    required this.reply,
-    required this.busy,
-    required this.onAsk,
+class _DirectNumberInputDialog extends StatefulWidget {
+  const _DirectNumberInputDialog({
+    required this.label,
+    required this.unit,
+    required this.initialValue,
+    required this.min,
+    required this.max,
   });
-  final CoachReply? reply;
-  final bool busy;
-  final void Function(String topic, String question, String style) onAsk;
+
+  final String label;
+  final String unit;
+  final int initialValue;
+  final int min;
+  final int max;
 
   @override
-  State<_AiReadingCompanion> createState() => _AiReadingCompanionState();
+  State<_DirectNumberInputDialog> createState() =>
+      _DirectNumberInputDialogState();
 }
 
-class _AiReadingCompanionState extends State<_AiReadingCompanion> {
-  final _questionController = TextEditingController();
-  String _topic = 'risk';
-  String _style = 'example';
+class _DirectNumberInputDialogState extends State<_DirectNumberInputDialog> {
+  late final _controller = TextEditingController(
+    text: '${widget.initialValue}',
+  );
+  String? _error;
 
   @override
   void dispose() {
-    _questionController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  void _ask() {
-    final question = _questionController.text.trim();
-    if (question.isEmpty) return;
-    widget.onAsk(_topic, question, _style);
+  void _confirm() {
+    final parsed = int.tryParse(_controller.text.trim());
+    if (parsed == null || parsed < widget.min || parsed > widget.max) {
+      setState(() {
+        _error = '請輸入 ${widget.min} 到 ${widget.max} 之間的整數。';
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
   }
 
   @override
-  Widget build(BuildContext context) => SoftCard(
-    color: Theme.of(context).brightness == Brightness.dark
-        ? FutureMintTokens.darkSurfaceRaised
-        : FutureMintTokens.lavenderSoft,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.auto_awesome_outlined),
-            const SizedBox(width: FutureMintTokens.space2),
-            Expanded(
-              child: Text(
-                'AI 選題・教學資料庫',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        Wrap(
-          spacing: FutureMintTokens.space2,
-          runSpacing: FutureMintTokens.space2,
-          children: [
-            ActionChip(
-              label: const Text('為什麼中間掉下去？'),
-              onPressed: widget.busy
-                  ? null
-                  : () {
-                      _topic = 'risk';
-                      _questionController.text = '為什麼這條線中間掉下去了？';
-                      _ask();
-                    },
-            ),
-            ActionChip(
-              label: const Text('什麼是分散風險？'),
-              onPressed: widget.busy
-                  ? null
-                  : () {
-                      _topic = 'risk';
-                      _questionController.text = '什麼是分散風險？';
-                      _ask();
-                    },
-            ),
-            ActionChip(
-              label: const Text('複利怎麼發生？'),
-              onPressed: widget.busy
-                  ? null
-                  : () {
-                      _topic = 'compound';
-                      _questionController.text = '複利怎麼發生？';
-                      _ask();
-                    },
-            ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        Text('也可以直接問：', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: FutureMintTokens.space2),
-        Wrap(
-          spacing: FutureMintTokens.space2,
-          runSpacing: FutureMintTokens.space2,
-          children: [
-            for (final entry in const {
-              'risk': '波動與 ETF',
-              'compound': '複利與存錢',
-              'general': '我的情境',
-            }.entries)
-              ChoiceChip(
-                label: Text(entry.value),
-                selected: _topic == entry.key,
-                onSelected: (_) => setState(() => _topic = entry.key),
-              ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        TextField(
-          key: const Key('future-seed-coach-question'),
-          controller: _questionController,
-          maxLength: 300,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: '自由輸入問題',
-            hintText: '例如：如果中間下跌，我應該觀察什麼？',
-            helperText: '內容只用於教育解釋，不會產生買賣指令。',
-            helperMaxLines: 2,
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('輸入${widget.label}'),
+    content: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: TextField(
+          key: const Key('future-seed-direct-input'),
+          controller: _controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onSubmitted: (_) => _confirm(),
+          decoration: InputDecoration(
+            labelText: '${widget.label}（${widget.unit}）',
+            helperText: '範圍：${widget.min} – ${widget.max} ${widget.unit}',
+            errorText: _error,
           ),
         ),
-        const SizedBox(height: FutureMintTokens.space2),
-        Wrap(
-          spacing: FutureMintTokens.space2,
-          runSpacing: FutureMintTokens.space2,
-          children: [
-            for (final entry in const {
-              'brief': '一句話重點',
-              'example': '生活例子',
-              'steps': '一步一步',
-            }.entries)
-              ChoiceChip(
-                label: Text(entry.value),
-                selected: _style == entry.key,
-                onSelected: (_) => setState(() => _style = entry.key),
-              ),
-          ],
-        ),
-        const SizedBox(height: FutureMintTokens.space3),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _questionController,
-          builder: (context, value, _) => FilledButton.icon(
-            key: const Key('ask-future-seed-coach'),
-            onPressed: widget.busy || value.text.trim().isEmpty ? null : _ask,
-            icon: const Icon(Icons.auto_awesome_outlined),
-            label: const Text('依 AI 選題查看說明'),
-          ),
-        ),
-        if (widget.busy) ...[
-          const SizedBox(height: FutureMintTokens.space3),
-          const LinearProgressIndicator(),
-        ],
-        if (widget.reply != null) ...[
-          const SizedBox(height: FutureMintTokens.space4),
-          Text(widget.reply!.answer, key: const Key('future-seed-coach-reply')),
-          const SizedBox(height: FutureMintTokens.space2),
-          Text(
-            '記住：${widget.reply!.takeaway}',
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: FutureMintTokens.space2),
-          Wrap(
-            spacing: FutureMintTokens.space2,
-            runSpacing: FutureMintTokens.space2,
-            children: [
-              for (final suggestion in widget.reply!.suggestions)
-                ActionChip(
-                  label: Text(suggestion),
-                  onPressed: () =>
-                      setState(() => _questionController.text = suggestion),
-                ),
-            ],
-          ),
-          const SizedBox(height: FutureMintTokens.space2),
-          Text(
-            widget.reply!.disclaimer,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ],
+      ),
     ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: _confirm, child: const Text('套用')),
+    ],
   );
+}
+
+class _InvestmentLabEntryCard extends StatelessWidget {
+  const _InvestmentLabEntryCard({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SoftCard(
+      key: const Key('investment-lab-entry'),
+      borderWidth: 1,
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: FutureMintTokens.cardPadding(context),
+            child: Row(
+              children: [
+                const IconTile(
+                  icon: Icons.candlestick_chart_rounded,
+                  color: FutureMintTokens.teal,
+                  size: 48,
+                ),
+                const SizedBox(width: FutureMintTokens.space3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('投資練習', style: theme.textTheme.titleLarge),
+                      const SizedBox(height: FutureMintTokens.space1),
+                      Text(
+                        '用虛擬資金與證交所盤後快照練習配置與買賣。',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: FutureMintTokens.space2),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

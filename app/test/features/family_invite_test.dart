@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/core/future_mint_repository.dart';
 import 'package:futuremint_app/core/models.dart';
-import 'package:futuremint_app/features/settings/settings_sheet.dart';
+import 'package:futuremint_app/features/settings/family_screen.dart';
 import 'package:futuremint_app/state/app_controller.dart';
 import 'package:provider/provider.dart';
 
@@ -70,18 +70,11 @@ Future<void> openSettings(
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => showSettingsSheet(context),
-              child: const Text('設定'),
-            ),
-          ),
-        ),
+        home: const FamilyScreen(),
       ),
     ),
   );
-  await tester.tap(find.text('設定'));
+
   await tester.pumpAndSettle();
 }
 

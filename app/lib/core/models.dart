@@ -16,11 +16,29 @@ enum MoneyCategory {
 enum CaptureSource {
   liangjieAi,
   openaiAi,
+  anthropicAi,
+  geminiAi,
+  xaiAi,
+  unknown,
   deterministicDemo,
   manual;
 
-  bool get isAi => this == liangjieAi || this == openaiAi;
+  bool get isAi => switch (this) {
+    liangjieAi || openaiAi || anthropicAi || geminiAi || xaiAi => true,
+    _ => false,
+  };
 }
+
+String captureSourceLabel(CaptureSource source) => switch (source) {
+  CaptureSource.liangjieAi => 'AI 整理',
+  CaptureSource.openaiAi => 'OpenAI 整理',
+  CaptureSource.anthropicAi => 'Claude 整理',
+  CaptureSource.geminiAi => 'Gemini 整理',
+  CaptureSource.xaiAi => 'Grok 整理',
+  CaptureSource.manual => '手動輸入',
+  CaptureSource.deterministicDemo => '離線整理',
+  CaptureSource.unknown => '未知來源',
+};
 
 enum BillingCycle { monthly, yearly }
 
@@ -62,18 +80,26 @@ String scenarioToJson(InvestmentScenarioId value) => switch (value) {
 T _enumByName<T extends Enum>(Iterable<T> values, String name) =>
     values.firstWhere((value) => value.name == name);
 
-String _sourceToJson(CaptureSource source) => switch (source) {
+String? _sourceToJson(CaptureSource? source) => switch (source) {
   CaptureSource.liangjieAi => 'liangjie-ai',
   CaptureSource.openaiAi => 'openai-ai',
+  CaptureSource.anthropicAi => 'anthropic-ai',
+  CaptureSource.geminiAi => 'gemini-ai',
+  CaptureSource.xaiAi => 'xai-ai',
+  CaptureSource.unknown || null => null,
   CaptureSource.deterministicDemo => 'deterministic-demo',
   CaptureSource.manual => 'manual',
 };
 
-CaptureSource _sourceFromJson(String value) => switch (value) {
+CaptureSource _sourceFromJson(Object? value) => switch (value) {
   'liangjie-ai' => CaptureSource.liangjieAi,
   'openai-ai' => CaptureSource.openaiAi,
   'manual' => CaptureSource.manual,
-  _ => CaptureSource.deterministicDemo,
+  'deterministic-demo' => CaptureSource.deterministicDemo,
+  'anthropic-ai' => CaptureSource.anthropicAi,
+  'gemini-ai' => CaptureSource.geminiAi,
+  'xai-ai' => CaptureSource.xaiAi,
+  _ => CaptureSource.unknown,
 };
 
 class SplitDetails {
@@ -201,9 +227,7 @@ class MoneyEvent {
         : _enumByName(SpendingIntent.values, json['spendingIntent'] as String),
     intentReason: json['intentReason'] as String?,
     idempotencyKey: json['idempotencyKey'] as String?,
-    source: json['source'] is String
-        ? _sourceFromJson(json['source'] as String)
-        : null,
+    source: json['source'] is String ? _sourceFromJson(json['source']) : null,
     subscriptionId: json['subscriptionId'] as String?,
     createdAt: DateTime.parse(json['createdAt'] as String),
     updatedAt: DateTime.parse(json['updatedAt'] as String),
@@ -223,7 +247,7 @@ class MoneyEvent {
     if (spendingIntent != null) 'spendingIntent': spendingIntent!.name,
     if (intentReason != null) 'intentReason': intentReason,
     if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
-    if (source != null) 'source': _sourceToJson(source!),
+    'source': ?_sourceToJson(source),
     if (subscriptionId != null) 'subscriptionId': subscriptionId,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
@@ -421,7 +445,7 @@ class CaptureDraft {
     confidence: (json['confidence'] as num).toDouble(),
     missingFields: List<String>.from(json['missingFields'] as List? ?? []),
     needsConfirmation: json['needsConfirmation'] as bool? ?? true,
-    source: _sourceFromJson(json['source'] as String),
+    source: _sourceFromJson(json['source']),
   );
 
   CaptureDraft copyWith({
@@ -511,7 +535,7 @@ class CaptureDraft {
     'confidence': confidence,
     'missingFields': missingFields,
     'needsConfirmation': needsConfirmation,
-    'source': _sourceToJson(source),
+    'source': ?_sourceToJson(source),
   };
 }
 
@@ -525,42 +549,6 @@ class CaptureResult {
   final List<CaptureDraft> drafts;
   final String? clarificationQuestion;
   final String? rejectedReason;
-}
-
-class SubscriptionOption {
-  const SubscriptionOption({
-    required this.id,
-    required this.name,
-    required this.monthlyCostMinor,
-    required this.userMonthlyCostMinor,
-    required this.monthlySavingsMinor,
-    required this.eligible,
-    required this.eligibilityMessage,
-    required this.sourceType,
-  });
-
-  final String id;
-  final String name;
-  final int monthlyCostMinor;
-  final int userMonthlyCostMinor;
-  final int? monthlySavingsMinor;
-  final bool eligible;
-  final String eligibilityMessage;
-  final String sourceType;
-}
-
-class SubscriptionComparison {
-  const SubscriptionComparison({
-    required this.currentName,
-    required this.currentMonthlyCostMinor,
-    required this.options,
-    required this.disclaimer,
-  });
-
-  final String currentName;
-  final int currentMonthlyCostMinor;
-  final List<SubscriptionOption> options;
-  final String disclaimer;
 }
 
 class Lesson {
@@ -597,7 +585,7 @@ class Lesson {
     options: List<String>.from(json['options'] as List<dynamic>),
     action: json['action'] as String,
     disclaimer: json['disclaimer'] as String,
-    source: _sourceFromJson(json['source'] as String),
+    source: _sourceFromJson(json['source']),
     selectedOption: json['selectedOption'] as String?,
   );
 
@@ -610,7 +598,7 @@ class Lesson {
     'options': options,
     'action': action,
     'disclaimer': disclaimer,
-    'source': _sourceToJson(source),
+    'source': ?_sourceToJson(source),
     if (selectedOption != null) 'selectedOption': selectedOption,
   };
 }
@@ -811,7 +799,7 @@ class LearningPlan {
           (item) => LearningPlanModule.fromJson(item as Map<String, dynamic>),
         )
         .toList(),
-    source: _sourceFromJson(json['source'] as String),
+    source: _sourceFromJson(json['source']),
     disclaimer: json['disclaimer'] as String,
   );
 }
@@ -939,7 +927,7 @@ class CoachReply {
     answer: json['answer'] as String,
     takeaway: json['takeaway'] as String,
     suggestions: List<String>.from(json['suggestions'] as List<dynamic>),
-    source: _sourceFromJson(json['source'] as String),
+    source: _sourceFromJson(json['source']),
     disclaimer: json['disclaimer'] as String,
   );
 }

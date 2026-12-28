@@ -182,6 +182,24 @@ void main() {
     },
   );
 
+  test('an answer that does not state the consent is not read as no', () async {
+    for (final data in ['{}', '{"granted":null}', '[]', 'null']) {
+      final api = AuthApi(
+        baseUri: Uri.parse('https://example.test/api/'),
+        client: MockClient((_) async => http.Response('{"data":$data}', 200)),
+      );
+      final unclear = throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'invalid_response'),
+      );
+      await expectLater(api.getAiConsent('t'), unclear, reason: data);
+      await expectLater(
+        api.updateVersionedAiConsent(token: 't', granted: false),
+        unclear,
+        reason: data,
+      );
+    }
+  });
+
   test('invalid credentials retain their password-specific message', () async {
     final api = AuthApi(
       baseUri: Uri.parse('https://example.test/api/'),

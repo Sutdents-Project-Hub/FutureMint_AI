@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../design/soft_components.dart';
 import '../features/capture/capture_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/future_seed/future_seed_screen.dart';
@@ -8,78 +9,87 @@ import '../features/future_seed/investment_lab_screen.dart';
 import '../features/learning/learning_screen.dart';
 import '../features/notifications/notification_center_screen.dart';
 import '../features/records/records_screen.dart';
+import '../features/settings/ai_assistant_screen.dart';
+import '../features/settings/settings_screen.dart';
+import '../features/settings/family_screen.dart';
+import '../features/settings/plan_screen.dart';
 import '../features/subscriptions/subscription_coach.dart';
+import '../shared/app_page.dart';
 import 'app_shell.dart';
 
-GoRouter createAppRouter() => GoRouter(
-  initialLocation: '/',
-  errorPageBuilder: (context, state) => _instantPage(
-    state,
-    Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.explore_off_outlined, size: 48),
-            const SizedBox(height: 16),
-            const Text('找不到這個頁面'),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => context.go('/'),
-              child: const Text('回到首頁'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  ),
-  routes: [
-    ShellRoute(
-      pageBuilder: (context, state, child) =>
-          _instantPage(state, AppShell(location: state.uri.path, child: child)),
-      routes: [
-        GoRoute(
-          path: '/',
-          pageBuilder: (_, state) =>
-              _instantPage(state, const DashboardScreen()),
-        ),
-        GoRoute(
-          path: '/records',
-          pageBuilder: (_, state) => _instantPage(state, const RecordsScreen()),
-        ),
-        GoRoute(
-          path: '/capture',
-          pageBuilder: (_, state) => _instantPage(state, const CaptureScreen()),
-        ),
-        GoRoute(
-          path: '/learning',
-          pageBuilder: (_, state) =>
-              _instantPage(state, const LearningScreen()),
-        ),
-        GoRoute(
-          path: '/notifications',
-          pageBuilder: (_, state) =>
-              _instantPage(state, const NotificationCenterScreen()),
-        ),
-        GoRoute(
-          path: '/future-seed',
-          pageBuilder: (_, state) =>
-              _instantPage(state, const FutureSeedScreen()),
-        ),
-        GoRoute(
-          path: '/future-seed/investment-lab',
-          pageBuilder: (_, state) =>
-              _instantPage(state, const InvestmentLabScreen()),
-        ),
-        GoRoute(
-          path: '/subscriptions',
-          pageBuilder: (_, state) =>
-              _instantPage(state, const SubscriptionCoachScreen()),
+/// Five tabs keep their own scroll position and form state. Everything else is
+/// pushed above the tabs, so system back and the iOS edge swipe work.
+GoRouter createAppRouter() {
+  final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+  StatefulShellBranch tab(String path, Widget page) => StatefulShellBranch(
+    routes: [GoRoute(path: path, builder: (_, _) => page)],
+  );
+  GoRoute detail(
+    String path,
+    Widget page, {
+    List<RouteBase> routes = const [],
+  }) => GoRoute(
+    path: path,
+    parentNavigatorKey: rootKey,
+    builder: (_, _) => page,
+    routes: routes,
+  );
+
+  return GoRouter(
+    navigatorKey: rootKey,
+    initialLocation: '/',
+    errorBuilder: (context, state) => AppPage(
+      title: '找不到頁面',
+      children: [
+        EmptyState(
+          image: 'assets/images/mascot_history_green.webp',
+          title: '這個頁面不存在',
+          message: '連結可能已經失效。',
+          actionLabel: '回到首頁',
+          onAction: () => context.go('/'),
         ),
       ],
     ),
-  ],
-);
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppShell(shell: shell),
+        branches: [
+          tab('/', const DashboardScreen()),
+          tab('/records', const RecordsScreen()),
+          tab('/capture', const CaptureScreen()),
+          tab('/learning', const LearningScreen()),
+          tab('/future-seed', const FutureSeedScreen()),
+        ],
+      ),
+      detail('/future-seed/investment-lab', const InvestmentLabScreen()),
+      detail('/subscriptions', const SubscriptionCoachScreen()),
+      detail('/notifications', const NotificationCenterScreen()),
+      detail(
+        '/settings',
+        const SettingsScreen(),
+        routes: [
+          detail('family', const FamilyScreen()),
+          detail('plan', const PlanScreen()),
+          detail(
+            'ai',
+            const AiAssistantScreen(),
+            routes: [
+              GoRoute(
+                path: ':provider',
+                builder: (_, state) => AiProviderScreen(
+                  provider: state.pathParameters['provider']!,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+}
 
-NoTransitionPage<void> _instantPage(GoRouterState state, Widget child) =>
-    NoTransitionPage<void>(key: state.pageKey, child: child);
+/// Opens a path the way a tap would: tabs switch, details stack on top.
+void openAppPath(BuildContext context, String path) {
+  final isTab = appDestinations.any((item) => item.path == path);
+  isTab ? context.go(path) : context.push(path);
+}

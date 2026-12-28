@@ -217,22 +217,6 @@ void main() {
     },
   );
 
-  test(
-    'saving a subscription refreshes the comparison from that event',
-    () async {
-      await controller.initialize();
-      await controller.parseCapture(
-        'Spotify 480 四人分',
-        referenceTime: DateTime.now(),
-      );
-
-      await controller.saveDraft(controller.captureResult!.drafts.single);
-
-      expect(controller.subscriptionComparison?.currentName, 'Spotify');
-      expect(controller.subscriptionComparison?.currentMonthlyCostMinor, 120);
-    },
-  );
-
   test('profile update reports failure so the editor can stay open', () async {
     final failingController = AppController(
       repository: ApiRepository(
@@ -283,4 +267,35 @@ void main() {
       expect(controller.errorMessage, isNull);
     },
   );
+
+  test('an order refused on the device does not block the next one', () async {
+    await controller.initialize();
+    await controller.loadInvestmentLab();
+    await controller.placeInvestmentOrder(
+      symbol: '0050',
+      side: InvestmentOrderSide.sell,
+      quantity: 1,
+    );
+    expect(controller.errorMessage, contains('持有數量不足'));
+    expect(controller.hasPendingOrder, isFalse);
+    await controller.placeInvestmentOrder(
+      symbol: '0050',
+      side: InvestmentOrderSide.buy,
+      quantity: 1,
+    );
+    expect(controller.errorMessage, isNull);
+    expect(controller.investmentLab!.orders, hasLength(1));
+    expect(
+      controller.investmentLab!.orders.single.idempotencyKey,
+      controller.lastOrderKey,
+    );
+  });
+
+  test('the dice answer never appears in the simulation chat', () async {
+    await controller.initialize();
+    await controller.rollInvestmentDice();
+    expect(await controller.askDiceCoach(), isTrue);
+    expect(controller.diceCoachReply, isNotNull);
+    expect(controller.coachReply, isNull);
+  });
 }

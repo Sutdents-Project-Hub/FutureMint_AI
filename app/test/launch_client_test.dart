@@ -44,16 +44,6 @@ class Repo extends GuestRepository {
   UserProfile saved = profile();
   bool fail = false, lose = false;
   final keys = <String>[];
-  Completer<SubscriptionComparison?>? initialComparison;
-  int comparisonCalls = 0;
-  @override
-  Future<SubscriptionComparison?> compareSubscriptions() async {
-    if (comparisonCalls++ == 0 && initialComparison != null) {
-      return initialComparison!.future;
-    }
-    return super.compareSubscriptions();
-  }
-
   final subscriptionKeys = <String>[];
   bool loseSubscription = false;
   VoidCallback? beforeRequest;
@@ -289,13 +279,11 @@ void main() {
             billingCycle: BillingCycle.yearly,
             anchorDate: DateTime(2026, 10, 31),
           );
-      expect(await r.compareSubscriptions(), isNull);
       await r.createSubscription(input, idempotencyKey: 'create-key');
       await r.createSubscription(input, idempotencyKey: 'create-key');
       expect((await r.getSubscriptions()).items.length, 1);
       expect((await r.getDashboard()).monthlyCommitmentMinor, 100);
       expect(await r.listMoneyEvents(), isEmpty);
-      expect((await r.compareSubscriptions())!.currentMonthlyCostMinor, 100);
       final payment = await r.saveDraft(
         draft('payment', 1200).copyWith(
           type: MoneyEventType.subscription,
@@ -858,28 +846,6 @@ void main() {
       expect(r.keys.toSet().length, 1);
     },
   );
-  test(
-    'late initial subscription comparison cannot overwrite newer committed snapshot',
-    () async {
-      final gate = Completer<SubscriptionComparison?>(), r = Repo();
-      r.initialComparison = gate;
-      final c = AppController(repository: r, mode: AppMode.guest);
-      await c.initialize();
-      await c.saveSubscription(
-        SubscriptionInput(
-          name: '最新方案',
-          amountMinor: 100,
-          billingCycle: BillingCycle.monthly,
-          anchorDate: DateTime(2026, 10, 31),
-        ),
-        idempotencyKey: 'latest-key',
-      );
-      expect(c.subscriptionComparison!.currentName, '最新方案');
-      gate.complete(null);
-      await Future<void>.delayed(Duration.zero);
-      expect(c.subscriptionComparison!.currentName, '最新方案');
-    },
-  );
   for (final scale in [1.0, 2.0]) {
     testWidgets(
       'in-app guardian requires an unchecked explicit choice at scale $scale',
@@ -930,5 +896,30 @@ void main() {
     expect(find.text('刪除這個帳號'), findsOneWidget);
     expect(find.text('登出'), findsOneWidget);
     expect(find.text('使用說明與協助'), findsOneWidget);
+  });
+
+  testWidgets('the next account starts at home, not on the last page', (
+    tester,
+  ) async {
+    final auth = Auth()
+      ..eligibility = const EligibilityStatus(
+        status: 'eligible',
+        canWrite: true,
+        ageBand: '18-plus',
+      );
+    final session = controller(auth, Repo());
+    addTearDown(session.dispose);
+    await session.start();
+    await tester.pumpWidget(FutureMintApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('設定').last);
+    await tester.pumpAndSettle();
+    expect(find.text('我的計畫'), findsOneWidget);
+    await session.logout();
+    await tester.pumpAndSettle();
+    await session.login(email: 'next@example.test', password: 'synthetic-pass');
+    await tester.pumpAndSettle();
+    expect(find.text('我的計畫'), findsNothing);
+    expect(find.text('本月安心可用'), findsOneWidget);
   });
 }

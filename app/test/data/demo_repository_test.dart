@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:futuremint_app/core/launch_models.dart';
 import 'package:futuremint_app/core/models.dart';
 import 'package:futuremint_app/data/guest_repository.dart';
 
@@ -81,7 +82,7 @@ void main() {
     expect(result.drafts.single.amountMinor, 75);
     expect(result.drafts.single.source.name, 'deterministicDemo');
     expect(result.drafts.single.spendingIntent, SpendingIntent.want);
-    expect(result.drafts.single.intentReason, contains('AI 建議'));
+    expect(result.drafts.single.intentReason, contains('建議'));
     expect(after, before);
   });
 
@@ -180,6 +181,48 @@ void main() {
     },
   );
 
+  test('never cuts an amount it cannot store as whole dollars', () async {
+    for (final text in ['今天買珍奶 12.5', '今天買珍奶 12,50']) {
+      final result = await repository.parseCapture(
+        text,
+        referenceTime: DateTime.parse('2026-07-13T12:00:00+08:00'),
+      );
+      final draft = result.drafts.single;
+      expect(draft.amountMinor, isNull, reason: text);
+      expect(draft.missingFields, contains('amountMinor'), reason: text);
+    }
+    final grouped = await repository.parseCapture(
+      '今天買耳機 1,250',
+      referenceTime: DateTime.parse('2026-07-13T12:00:00+08:00'),
+    );
+    expect(grouped.drafts.single.amountMinor, 1250);
+  });
+
+  test('refuses amounts and splits the account API would refuse', () async {
+    final draft = (await repository.parseCapture(
+      '今天買珍奶 75',
+      referenceTime: DateTime.parse('2026-07-13T12:00:00+08:00'),
+    )).drafts.single;
+    final event = (await repository.listMoneyEvents()).first;
+    for (final bad in [
+      draft.copyWith(amountMinor: 0),
+      draft.copyWith(amountMinor: 100000001),
+      draft.copyWith(
+        amountMinor: 1,
+        split: const SplitDetails(participants: 3, userShareMinor: 0),
+      ),
+    ]) {
+      await expectLater(
+        repository.saveDraft(bad, idempotencyKey: 'bad'),
+        throwsFormatException,
+      );
+      await expectLater(
+        repository.updateMoneyEvent(event.id, bad),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('resolves yesterday from the provided reference time', () async {
     final result = await repository.parseCapture(
       '昨天晚餐 180',
@@ -202,40 +245,6 @@ void main() {
     },
   );
 
-  test('uses the recorded subscription share as the current cost', () async {
-    final comparison = (await repository.compareSubscriptions())!;
-
-    expect(comparison.currentName, '影音訂閱');
-    expect(comparison.currentMonthlyCostMinor, 98);
-    expect(
-      comparison.options.every(
-        (option) => (option.monthlySavingsMinor ?? 0) <= 0,
-      ),
-      isTrue,
-    );
-  });
-
-  test(
-    'does not present a shared plan as eligible without four members',
-    () async {
-      final result = await repository.parseCapture(
-        'Netflix 390',
-        referenceTime: fixedNow,
-      );
-      await repository.saveDraft(
-        result.drafts.single,
-        idempotencyKey: 'single-member-subscription',
-      );
-
-      final comparison = (await repository.compareSubscriptions())!;
-      final shared = comparison.options.first;
-
-      expect(shared.eligible, isFalse);
-      expect(shared.monthlySavingsMinor, isNull);
-      expect(shared.userMonthlyCostMinor, 130);
-    },
-  );
-
   test(
     'builds analysis from confirmed need and want classifications',
     () async {
@@ -250,6 +259,22 @@ void main() {
       );
     },
   );
+
+  for (final (day, text) in [(30, '今天續訂'), (31, '明天續訂')]) {
+    test('the renewal notice names the Taipei day: $text', () async {
+      await repository.createSubscription(
+        SubscriptionInput(
+          name: '合成影音',
+          amountMinor: 1,
+          billingCycle: BillingCycle.monthly,
+          anchorDate: DateTime(2026, 8, day),
+        ),
+        idempotencyKey: 'renewal-$day',
+      );
+      final insights = await repository.getInsights();
+      expect(insights.notices.first.message, contains('合成影音$text'));
+    });
+  }
 
   test(
     'simulates three versioned paths with visible risk differences',
@@ -338,5 +363,29 @@ void main() {
     expect(event.deckVersion, 'investment-lab-events-v1');
     expect(event.practicePrompt, isNotEmpty);
     expect(event.disclaimer, contains('不是市場預測'));
+  });
+
+  test('guest simulation matches the calibrated backend path', () async {
+    // Same figures as backend/test for 300 a month over 3 years from zero.
+    final simulation = await repository.simulateInvestments(
+      initialAmountMinor: 0,
+      monthlyContributionMinor: 300,
+      years: 3,
+    );
+    expect(simulation.scenarios.map((s) => s.principalMinor), [
+      10800,
+      10800,
+      10800,
+    ]);
+    expect(simulation.scenarios.map((s) => s.endingBalanceMinor), [
+      11054,
+      11934,
+      13493,
+    ]);
+    expect(simulation.scenarios.map((s) => s.maxDrawdownPercent), [
+      0,
+      2.4,
+      8.6,
+    ]);
   });
 }

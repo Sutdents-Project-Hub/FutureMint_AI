@@ -3,10 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:futuremint_app/auth/service_policy.dart';
 import 'package:futuremint_app/reminders/subscription_reminders.dart';
 import 'package:futuremint_app/state/app_controller.dart';
+import 'package:futuremint_app/state/session_controller.dart';
 import 'package:futuremint_app/core/models.dart';
 import 'package:futuremint_app/data/guest_repository.dart';
+
+import '../launch_client_test.dart' show Auth, Repo;
+import '../state/session_controller_test.dart' show FakeStore;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -145,6 +150,55 @@ void main() {
       await old.refreshReminderPermission();
       expect(replacements, isEmpty);
       old.dispose();
+    },
+  );
+
+  test('deleting an account asks native to drop only its own choice', () async {
+    final binds = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      binds.add(call.arguments as Map<Object?, Object?>);
+      return {'enabled': false, 'permission': 'notDetermined'};
+    });
+    final service = SubscriptionReminders(channel: channel, supported: true);
+    await service.bind('account-1');
+    await service.clear();
+    // Read-only mode unbinds first; the deleted account is still named.
+    await service.clear(forget: 'account-1');
+    expect(binds.map((call) => call['forget']), [null, null, 'account-1']);
+    expect(binds.last['owner'], isNull);
+  });
+
+  test(
+    'deleting a read-only account still drops its reminder choice',
+    () async {
+      final binds = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'bind') {
+          binds.add(call.arguments as Map<Object?, Object?>);
+        }
+        return {'enabled': false, 'permission': 'notDetermined'};
+      });
+      final session = SessionController(
+        auth: Auth()
+          ..eligibility = const EligibilityStatus(
+            status: 'eligible',
+            canWrite: true,
+            ageBand: '15-17',
+            guardianStatus: 'approved',
+          ),
+        store: FakeStore()..token = 'a' * 43,
+        authenticatedRepository: (_) => Repo(),
+        guestRepository: GuestRepository.create,
+        reminders: SubscriptionReminders(channel: channel, supported: true),
+      );
+      addTearDown(session.dispose);
+      await session.start();
+      // Withdrawing guardian consent unbinds the reminders first.
+      await session.withdrawGuardian();
+      expect(binds.last['owner'], isNull);
+      await session.deleteAccount('synthetic');
+      expect(session.status, SessionStatus.signedOut);
+      expect(binds.last['forget'], 'account-1');
     },
   );
 
