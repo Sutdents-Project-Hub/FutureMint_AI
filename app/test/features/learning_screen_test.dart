@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/app/future_mint_app.dart';
@@ -206,7 +207,7 @@ void main() {
         const CoachReply(
           answer: '先列出所有每月自動扣款，再看過去兩週有沒有實際打開使用。',
           takeaway: '先看使用頻率，再決定保留或調整。',
-          suggestions: ['怎麼算出每年總共花多少？'],
+          suggestions: ['怎麼算出每年總共花多少？', '選一筆紀錄，寫下當時的用途；有新的理解時，可以重新分類。'],
           source: CaptureSource.deterministicDemo,
           disclaimer: '教育內容',
         ),
@@ -217,6 +218,13 @@ void main() {
       expect(find.byKey(const Key('learning-coach-reply')), findsOneWidget);
       expect(find.textContaining('先列出所有每月自動扣款'), findsOneWidget);
       expect(find.text('重點：先看使用頻率，再決定保留或調整。'), findsOneWidget);
+
+      // A long suggestion wraps instead of being clipped to one line.
+      final wrapped = tester.renderObject<RenderParagraph>(
+        find.textContaining('選一筆紀錄，寫下當時的用途'),
+      );
+      expect(wrapped.didExceedMaxLines, isFalse);
+      expect(wrapped.size.height, greaterThan(20));
 
       // Tapping suggestion chip populates the input field for follow-up.
       await tester.ensureVisible(find.text('怎麼算出每年總共花多少？'));

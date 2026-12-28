@@ -344,7 +344,8 @@ class _CoachChatCardState extends State<CoachChatCard> {
                   children: [
                     for (final suggestion in reply.suggestions)
                       ActionChip(
-                        label: Text(suggestion),
+                        // Suggestions are full sentences; chips clip to one line.
+                        label: Text(suggestion, softWrap: true, maxLines: 3),
                         onPressed: widget.busy || _asking
                             ? null
                             : () {

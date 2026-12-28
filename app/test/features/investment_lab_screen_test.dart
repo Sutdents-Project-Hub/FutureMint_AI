@@ -10,10 +10,25 @@ import 'package:futuremint_app/data/demo_repository.dart';
 import 'package:futuremint_app/design/soft_components.dart';
 import 'package:futuremint_app/design/theme.dart';
 import 'package:futuremint_app/features/future_seed/investment_lab_screen.dart';
+import 'package:futuremint_app/state/app_controller.dart';
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
 import '../widget_test.dart';
+
+class SlowLabRepository extends GuestRepository {
+  SlowLabRepository(this.profile) : super.transient();
+  final UserProfile profile;
+
+  @override
+  Future<UserProfile> getProfile() async => profile;
+
+  @override
+  Future<InvestmentLab> getInvestmentLab() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    return super.getInvestmentLab();
+  }
+}
 
 class ChangingQuoteRepository extends GuestRepository {
   ChangingQuoteRepository(this.profile) : super.transient();
@@ -503,4 +518,37 @@ void main() {
     expect(controller.hasPendingOrder, isFalse);
     expect(controller.investmentLab!.orders, isEmpty);
   });
+
+  testWidgets('loading quotes leaves the page underneath alone', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final controller = AppController(
+      repository: SlowLabRepository((await createController()).profile!),
+      mode: AppMode.guest,
+    );
+    await controller.initialize();
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(FutureMintApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('未來').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('investment-lab-entry')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('investment-lab-entry')));
+    // Disabling the covered sliders used to break the semantics tree here.
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull, reason: 'frame $frame');
+    }
+    expect(
+      find.byKey(const Key('investment-lab-portfolio-hero')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

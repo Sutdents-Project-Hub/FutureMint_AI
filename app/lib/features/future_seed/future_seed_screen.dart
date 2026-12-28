@@ -123,7 +123,6 @@ class _FutureSeedScreenState extends State<FutureSeedScreen> {
           initial: _initial,
           monthly: _monthly,
           years: _years,
-          busy: controller.busy,
           onInitial: (value) => setState(() => _initial = value),
           onMonthly: (value) => setState(() => _monthly = value),
           onYears: (value) => setState(() => _years = value),
@@ -487,12 +486,13 @@ class _YearInspectionBar extends StatelessWidget {
   }
 }
 
+/// Stays usable while something loads: the values are only read when a
+/// simulation starts, and other pages load data on top of this one.
 class _ControlsCard extends StatelessWidget {
   const _ControlsCard({
     required this.initial,
     required this.monthly,
     required this.years,
-    required this.busy,
     required this.onInitial,
     required this.onMonthly,
     required this.onYears,
@@ -502,7 +502,6 @@ class _ControlsCard extends StatelessWidget {
   final double initial;
   final double monthly;
   final double years;
-  final bool busy;
   final ValueChanged<double> onInitial;
   final ValueChanged<double> onMonthly;
   final ValueChanged<double> onYears;
@@ -537,9 +536,7 @@ class _ControlsCard extends StatelessWidget {
                     : null,
                 label: Text(label),
                 selected: _matchesPreset(pInitial, pMonthly, pYears),
-                onSelected: busy
-                    ? null
-                    : (_) => onPreset(pInitial, pMonthly, pYears),
+                onSelected: (_) => onPreset(pInitial, pMonthly, pYears),
               ),
           ],
         ),
@@ -553,7 +550,7 @@ class _ControlsCard extends StatelessWidget {
           min: 0,
           max: 20000,
           step: 500,
-          onChanged: busy ? null : onInitial,
+          onChanged: onInitial,
         ),
         _SliderField(
           fieldKey: 'monthly',
@@ -564,7 +561,7 @@ class _ControlsCard extends StatelessWidget {
           min: 100,
           max: 5000,
           step: 100,
-          onChanged: busy ? null : onMonthly,
+          onChanged: onMonthly,
         ),
         _SliderField(
           fieldKey: 'years',
@@ -576,7 +573,7 @@ class _ControlsCard extends StatelessWidget {
           max: 20,
           step: 1,
           isLast: true,
-          onChanged: busy ? null : onYears,
+          onChanged: onYears,
         ),
       ],
     ),
@@ -605,7 +602,7 @@ class _SliderField extends StatelessWidget {
   final double min;
   final double max;
   final double step;
-  final ValueChanged<double>? onChanged;
+  final ValueChanged<double> onChanged;
   final bool isLast;
 
   String get valueLabel => format(value.round());
@@ -614,8 +611,6 @@ class _SliderField extends StatelessWidget {
       ((nextValue / step).round() * step).clamp(min, max);
 
   Future<void> _openDirectInput(BuildContext context) async {
-    final callback = onChanged;
-    if (callback == null) return;
     final next = await showDialog<int>(
       context: context,
       builder: (_) => _DirectNumberInputDialog(
@@ -627,7 +622,7 @@ class _SliderField extends StatelessWidget {
       ),
     );
     if (next != null) {
-      callback(next.toDouble());
+      onChanged(next.toDouble());
     }
   }
 
@@ -636,11 +631,11 @@ class _SliderField extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final valueControl = Semantics(
-      button: onChanged != null,
+      button: true,
       label: '直接輸入$label，目前 $valueLabel',
       child: InkWell(
         key: Key('future-seed-value-$fieldKey'),
-        onTap: onChanged == null ? null : () => _openDirectInput(context),
+        onTap: () => _openDirectInput(context),
         borderRadius: BorderRadius.circular(FutureMintTokens.radiusSmall),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -723,9 +718,7 @@ class _SliderField extends StatelessWidget {
               // Screen readers announce the value they are about to set.
               semanticFormatterCallback: (next) =>
                   '$label，${format(_snap(next).round())}',
-              onChanged: onChanged == null
-                  ? null
-                  : (nextValue) => onChanged!(_snap(nextValue)),
+              onChanged: (nextValue) => onChanged(_snap(nextValue)),
             ),
           ),
         ],
