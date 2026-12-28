@@ -7,7 +7,7 @@
 | 本機 | 開發與測試。根目錄 `compose.yaml` 啟動 `postgres`、`api`、`web` 三個容器，只供整合驗證，不是正式入口 | 可用 |
 | Railway（Singapore） | 正式環境 | API 與資料庫已部署，2026-12-28 以合成帳號驗收，見 2.5。網址 `https://futuremint-ai-api-production.up.railway.app` |
 | Coolify（自架） | 舊版 API 與資料庫 | 仍執行舊版，API 自動部署已關閉。舊資料不搬到 Railway，停用需另外授權。見第 11 節 |
-| App Store、Google Play | App 發行 | 尚未送審。1.0.0（1）已由學生的 Apple 開發者帳號簽章並上傳 TestFlight 內部測試，Android 尚未打包 |
+| App Store、Google Play | App 發行 | 尚未送審。1.0.0（2）已由學生的 Apple 開發者帳號簽章並上傳 TestFlight 內部測試，商店資料已填寫，Android 尚未打包 |
 
 部署單位只有兩個：
 
@@ -191,7 +191,7 @@ App 的打包步驟見 [app/README.md](../app/README.md)。與部署有關的順
 1. API 在 Railway 驗收完成，取得最終網址。
 2. 在學生的 Apple 開發者帳號註冊 Bundle ID，把 Team ID 與 Bundle ID 填進被忽略的 `app/ios/Flutter/Signing.local.xcconfig`；公開網址、客服、營運者與正整數的 `APPLE_BUILD_NUMBER` 填進被忽略的 `app/.env.appstore.local`（範本是 `.env.appstore.example`）。值含空白時要加引號，例如 `SERVICE_OPERATOR="FutureMint AI 團隊"`。
 3. 執行 `app/tool/build_ios_release.sh` 或 `app/tool/build_android_release.sh`。兩者在建置前都會先執行 `app/tool/check_release_readiness.py`，沒有略過選項。
-4. 上傳到 App Store Connect。每次上傳都要把 `APPLE_BUILD_NUMBER` 加 1，`1` 已用過。App 紀錄建在學生帳號，舊帳號的紀錄沒有發布過版本，無法[轉移](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)，不再使用。
+4. 上傳到 App Store Connect。每次上傳都要把 `APPLE_BUILD_NUMBER` 加 1，`1` 與 `2` 已用過。目前用 Xcode 26.4 建置；Apple 從 2027 年 4 月起只接受 Xcode 27 以上的上傳。App 紀錄建在學生帳號，舊帳號的紀錄沒有發布過版本，無法[轉移](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)，不再使用。
 
 ### 裝置範圍
 

@@ -1,22 +1,34 @@
 # App Store 與 Google Play 商店資料
 
-適用於 FutureMint AI 1.0.0（建置編號 1）的繁體中文送審草稿。尚未送審。上傳時依各商店欄位及實際建置編號調整。
+適用於 FutureMint AI 1.0.0（建置編號 2）的繁體中文商店資料。App Store Connect 已依本文件填寫，尚未送審。Google Play 尚未建立。
 
 ## 共用欄位
 
 | 欄位 | 內容 |
 |---|---|
-| 名稱 | FutureMint AI |
-| 副標題／簡短說明 | 記帳、訂閱管理與金錢學習 |
+| 名稱 | FutureMint AI - 記帳與金錢學習 |
+| 副標題／簡短說明 | 一句話記帳，看懂預算與訂閱 |
 | 主要語言 | 繁體中文 |
-| 類別建議 | 教育，次要類別為財經 |
+| 類別 | 教育，次要類別為財經 |
 | 營運名稱 | FutureMint AI 團隊 |
-| 關鍵字 | 記帳,預算,零用錢,訂閱,儲蓄,複利,金錢教育,理財學習,收支,學生,目標,虛擬投資 |
+| 關鍵字 | 零用錢,存錢,收支,儲蓄,複利,理財,學生,大學生,帳本,花費,目標,金錢教育,虛擬投資,訂閱管理,省錢 |
 | 支援網址 | API 網站根網址加 `/support` |
 | 隱私權政策 | API 網站根網址加 `/privacy` |
 | 刪除帳號說明 | API 網站根網址加 `/support#delete-account` |
 
-網址使用正式 HTTPS 網站根目錄，不加 `/api/`。部署後須確認未登入也能開啟。
+網址使用正式 HTTPS 網站根目錄，不加 `/api/`。部署後須確認未登入也能開啟。名稱與副標題已有的字詞不重複放進關鍵字。
+
+## App Store 供應設定
+
+| 設定 | 內容 |
+|---|---|
+| 價格 | 免費，沒有 App 內購買 |
+| 供應地區 | 只有臺灣，新地區不自動加入 |
+| 裝置 | 只有 iPhone。Mac 與 Vision Pro 關閉 |
+| 發布方式 | 核准後手動發布 |
+| 內容版權 | 含第三方內容且有使用權利，見[權利與素材](#權利與素材) |
+| 版權標示 | 2026 FutureMint AI 團隊 |
+| 商店圖 | 6.9 吋與 6.3 吋各 6 張 |
 
 ## 宣傳文字
 
@@ -62,23 +74,28 @@ To delete the account, open Settings (設定), select 刪除帳號與資料, ent
 
 ## 隱私權與資料安全問卷
 
-以[資料與儲存](data-and-storage.md)、[安全與隱私](security-and-privacy.md)、[外部整合](integrations.md)及正式服務設定逐項填寫。帳號資料與使用者識別碼相關，不能概括填為「不收集資料」。
+答案依[資料與儲存](data-and-storage.md)、[安全與隱私](security-and-privacy.md)及 `/privacy` 頁面填寫。以下全部標為「與使用者身分連結」，沒有任何一項用於追蹤或廣告。
 
-| 實際資料 | 待核對欄位或用途 |
-|---|---|
-| 電子郵件、帳號識別碼、年齡組別、同意紀錄 | Email、User ID、帳號管理與服務資格 |
-| 收入、預算、目標、支出、商家、訂閱與虛擬訂單 | Other Financial Info、Purchase History、App Functionality |
-| 問答輸入、教材進度、回饋與家庭關聯 | Other User Content、Product Interaction、Product Personalization |
-| 使用者自備金鑰、供應商與模型，以及啟用後的 ChatGPT 授權憑證 | 帳號關聯資料、驗證與服務連線 |
-| 來源 IP、平台連線與診斷紀錄 | 正式環境實際欄位、用途與保存期限 |
+| App Store 資料類型 | 實際內容 | 用途 |
+|---|---|---|
+| 電子郵件地址 | 登入 Email | App 功能 |
+| 使用者識別碼 | 帳號編號 | App 功能 |
+| 其他財務資訊 | 收入、支出、預算、目標與虛擬訂單 | App 功能、產品個人化 |
+| 購買記錄 | 使用者自己記錄的消費、商家與訂閱 | App 功能、產品個人化 |
+| 其他使用者內容 | 送交 AI 的記帳文字與提問 | App 功能 |
+| 產品互動 | 教材進度與 AI 使用次數 | App 功能、產品個人化 |
+| 其他診斷資料 | 來源 IP 與請求紀錄 | App 功能 |
+| 其他資料類型 | 年齡區間、同意紀錄、家庭關聯與加密的自備 AI 憑證 | App 功能 |
 
-App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既有資料。無廣告追蹤、相片上傳及定位功能。仍須核對第三方 AI 接收範圍、平台日誌、傳輸保護、資料分享及刪除機制。
+答案已存成草稿，尚未發佈。新增或移除保存欄位、處理者或用途時，要同時更新問卷與 `/privacy`。App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既有資料。App 沒有相片上傳與定位功能。
 
 參考 [Apple App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/) 和[管理 App 隱私權](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)。Google Play 資料安全表單須另行填寫。
 
 ## 年齡分級
 
-依固定金融教材、AI 問答、模擬交易及外部連結回答問卷。沒有使用者間即時聊天或一般網頁瀏覽功能。帳號資格 15 歲以上不等同商店分級。自行聲明及家庭摘要不能當作身分查驗或家長內容控制。各商店分級與目標年齡層須另行確認。
+App Store 問卷的內容項目全部填「無」或「否」：沒有賭博、使用者間聊天、約會、位置分享、公開的使用者內容或不受限的網頁瀏覽。正式帳號只開放 15 歲以上，因此把分級手動提高為 16+，iOS 26 之前的系統顯示為 17+。15 歲的使用者仍可註冊，但裝置若設有年齡限制，可能無法下載。
+
+帳號資格不等同商店分級，自行聲明及家庭摘要也不能當作身分查驗或家長內容控制。Google Play 的分級與目標年齡層另行填寫。
 
 ## 權利與素材
 
@@ -89,7 +106,10 @@ App 內監護人聲明不收集監護人信箱，舊寄信流程可能保有既�
 - [ ] 確認公開頁、客服、刪除流程與正式環境一致。用專用合成審查帳號驗收，憑證及聯絡資料只填商店私密欄位。
 - [ ] 核對服務資格、家庭退出、AI 同意與撤回、金鑰管理、匯出及帳號刪除。依[測試指南](testing.md)在兩平台完成簽章版及真機通知驗收。
 - [ ] 審查帳號要在送審前才註冊，或調高 `AI_GIFT_DAYS`，避免審查時 AI 已到期。啟用 ChatGPT 連結後，在商店描述與審查備註補上說明並提供測試方式。
-- [ ] iPhone 宣傳圖已完成，見[商店圖說明](../design/app-store/README.md)。上傳前確認與送審版畫面一致，Android 另拍。
-- [ ] Apple 的 App 紀錄、Bundle ID、簽章已完成，1.0.0（1）正在 TestFlight 內部測試，真機操作待驗收。送審前填完隱私、加密及年齡問卷，並確認 App 在 iPad 相容模式能正常操作。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依最終依賴重新判斷。
+- [x] App Store 的名稱、說明、關鍵字、商店圖、分類、價格、供應地區、年齡分級與審查備註已填寫。商店圖規格見[商店圖說明](../design/app-store/README.md)，Android 另拍。
+- [ ] 確認並發佈隱私權問卷。
+- [ ] 帳號持有人或管理員在「商務」宣告歐盟數位服務法的商家身分。Apple 要求不在歐盟供應的帳號也要宣告，見[說明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)。
+- [ ] 在審查資訊填入聯絡人與審查帳號。
+- [ ] 1.0.0（2）在真機完成 TestFlight 驗收，並確認 App 在 iPad 相容模式能正常操作。iOS 的 `ITSAppUsesNonExemptEncryption` 為 false，依賴改變時重新判斷。
 - [ ] Google Play 完成開發者驗證、上傳金鑰、Play App Signing、資料安全、內容分級、目標年齡與刪除網址。依 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465) 確認個人帳號的封閉測試要求。
-- [ ] 核對版本、價格、臺灣供應範圍、裝置支援、審查備註與發布方式，再選擇建置版本。
+- [ ] 送審前重新核對版本、供應範圍、審查備註、發布方式與選用的建置版本。
