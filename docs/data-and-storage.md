@@ -1,14 +1,8 @@
 # 資料與儲存
 
-## 2026-10-29 資安維護接續
-
-本輪沒有新增／改寫 schema 或歷史 migration checksum。PostgreSQL 17.11 更新 OS 安全套件，原持久卷、env／連線身分保持；新引擎與 plpgsql binary 同原版，切換前冷副本與正式環境完整資料／schema／roles／collation 及文字排序一致才恢復 API。原資料與最小刪除 journal 不清除，升前副本不得回灌到恢復寫入後環境。
-
-本次維護單次建立加密備份與 VPS 內隔離還原，不改原「不建立定期備份」、BACKUP_RETENTION_DAYS=0 或資料保存政策；下方較早尚未還原指當時任務。真備份還原只用於隔離環境，不接外網、不使用真帳號測試，與合成整合測試 DB 分離；詳[測試證據](testing-and-evidence.md#2026-10-29-資安維護)。原基底與安全 PG image 保留及重建／UI 限制見[部署維護](deployment.md#2026-10-29-資安維護)。
-
 ## 資料原則
 
-- 正式帳號資料目標保存於 Coolify PostgreSQL 17（production 尚未驗收）；Client 不直接連資料庫。
+- 正式帳號資料保存於 PostgreSQL；新環境為 Railway（尚未部署），舊環境資料不搬移。Client 不直接連資料庫。
 - 自然語言原文只存在於單次 parse request 生命週期，不寫入 PostgreSQL、MoneyEvent、SharedPreferences 或一般 log。
 - API 從 Bearer session 推導 `user_id`；所有 profile、event、lesson query 都以該帳號篩選。MoneyEvent 的讀取、完整更新與刪除均以 `(user_id, event_id)` 篩選，跨帳號一律不透露是否存在。
 - 訪客模式只存在 Flutter process memory，重新整理、關閉或切換帳號後消失。
@@ -16,7 +10,7 @@
 
 ## PostgreSQL schema
 
-Schema 由 `backend/migrations/001` 至 `012` 的版本化 SQL 管理；008 新增訂閱與執行順序、009 新增服務資格／監護人 token、010 新增共享 AI 額度／leases，011 新增最小帳號刪除 journal，012 新增 nullable guardian consent method 欄位。012 將既有已核准且有 Email 的紀錄標為 `email`，不改舊 migration checksum：
+Schema 由 `backend/migrations/001` 至 `013` 的版本化 SQL 管理；008 新增訂閱與執行順序、009 新增服務資格／監護人 token、010 新增共享 AI 額度／leases，011 新增最小帳號刪除 journal，012 新增 nullable guardian consent method 欄位。012 將既有已核准且有 Email 的紀錄標為 `email`，不改舊 migration checksum。013 新增自備 AI 金鑰與來源偏好，並擴充紀錄來源：
 
 | Table | 內容 | 重要約束 |
 |---|---|---|
@@ -25,7 +19,9 @@ Schema 由 `backend/migrations/001` 至 `012` 的版本化 SQL 管理；008 新�
 | `ai_consents` | 第三方 AI policy version、當前授權狀態、最近授權／撤回時間 | 一個 user 一筆；account cascade delete；非 append-only ledger |
 | `profiles` | 月／週預算、目標、偏好語氣、孩子／家長內容角色 | 一個 user 一筆；金額、tone、account role checks |
 | `money_events` | 收入、支出、訂閱、日期、recurrence、split、需要／想要判斷與理由 | `(user_id, idempotency_key)` unique；收入不得有 spending intent |
-| `lessons` | 個人化課程、options、action、完成狀態、來源 | user FK；source 支援量界、官方 OpenAI、demo 與 manual；metadata 保存選題依據 |
+| `lessons` | 個人化課程、options、action、完成狀態、來源 | user FK；source 支援 manual、四家 AI、demo 與歷史量界資料；metadata 保存選題依據 |
+| `user_ai_credentials` | 自備 AI 金鑰的密文、IV、驗證標籤、金鑰版本、模型、驗證時間 | 一個 user 每家一筆；不存明文；account cascade delete |
+| `user_ai_preferences` | 使用中的自備供應商 | 沒有紀錄代表系統預設；刪除該家金鑰時一併移除 |
 | `virtual_investment_accounts` | 每個登入帳號的起始虛擬現金 | 一個 user 一筆；起始金額不可為負 |
 | `virtual_investment_orders` | 教學標的、買賣方向、數量、成交快照價格／來源／日期 | `(user_id, idempotency_key)` unique；方向、數量與來源 checks |
 | `family_groups` | 家庭關聯、24 字元隨機邀請碼的 hash／到期／有效狀態 | hash unique；建立者 FK；cascade delete |
@@ -46,13 +42,13 @@ Schema 由 `backend/migrations/001` 至 `012` 的版本化 SQL 管理；008 新�
 4. 依檔名執行尚未套用的 SQL，每個檔案使用 transaction。
 5. 記錄檔名與 checksum；既有 migration 被改動時拒絕啟動。
 
-API Docker image 先做不連資料庫或 SMTP 的 pure preflight，通過後在 `DATA_PROVIDER=postgres` 時於 Fastify 啟動前執行 migration。Migration 失敗時 container 退出，由 Coolify 保留先前可用 deployment；不要直接修改已上 production 的 migration，應新增下一號 SQL。
+API Docker image 先做不連資料庫或 SMTP 的 pure preflight，通過後在 `DATA_PROVIDER=postgres` 時於 Fastify 啟動前執行 migration。Migration 失敗時 container 退出，由平台保留先前可用的部署；不要直接修改已上 production 的 migration，應新增下一號 SQL。
 
 ## Connection
 
-Production 的 `DATABASE_URL` 使用 Coolify PostgreSQL Resource 提供的 internal URL，且 `DATABASE_SSL=false`。Database port 不對 Internet 公開。若未來改用外部 TLS database，才設 `DATABASE_SSL=true` 並確認供應商 CA／連線要求。
+正式環境的 `DATABASE_URL` 使用平台私有網址，且 `DATABASE_SSL=false`；資料庫不對公網開放。改用外部 TLS 資料庫時才設 `DATABASE_SSL=true`，必要時以 `DATABASE_SSL_CA` 提供 CA，程式不提供關閉憑證驗證的選項。
 
-Pool 目前上限 10 connections，connection／idle timeout 由 repository 設定。單一 competition API instance 足夠；增加 replicas 前需重新計算 PostgreSQL connection budget 與 rate limit 策略。
+連線池上限由 `DATABASE_POOL_MAX` 設定，預設 10。增加 replicas 前需重新計算 PostgreSQL connection budget 與 rate limit 策略。
 
 ## 合成 seed
 
@@ -74,13 +70,13 @@ Pool 目前上限 10 connections，connection／idle timeout 由 repository 設�
 
 `subscriptions` 保存穩定 ID／owner、名稱、TWD 整數金額、月／年週期、anchor DATE、原扣款日／月、active、idempotency key 及完整請求 fingerprint。續訂日由日曆確定計算並保證在未來；不存在月份的日期先截至月末，下一週期仍使用原扣款日。`money_events.subscription_id` 使用複合 owner FK；合約停止不刪除歷史實付。
 
-`service_eligibilities` 保存 age band、政策版本、監護人狀態、同意方式與 revision；`guardian_action_tokens` 只保存 token hash／用途／到期／revision。App 內核准記錄 `guardian_consent_method=in-app` 並清空 guardian email；舊 Email 核准記錄 `email`。既有帳號不會自動填成年聲明。`ai_usage_daily` 以台北日曆及雜湊 user subject 原子計數，`ai_operation_leases` 支援跨 instance 並行上限及到期回收。
+`service_eligibilities` 保存 age band、政策版本、監護人狀態、同意方式與 revision；`guardian_action_tokens` 保存 token hash、用途、監護人 Email、到期與 revision，過期後由定期維護刪除。App 內核准記錄 `guardian_consent_method=in-app` 並清空 guardian email；舊 Email 核准記錄 `email`。既有帳號不會自動填成年聲明。`ai_usage_daily` 以台北日曆及雜湊 user subject 原子計數，`ai_operation_leases` 支援跨 instance 並行上限及到期回收。
 
 `virtual_investment_orders.execution_sequence` 在帳號鎖內遞增，重建依此序列；008 為舊資料回填序列。日後若啟用備份，升級前需在隔離資料庫確認 migration／restore；不修改舊 migration，不以舊 API rollback 宣稱完整新資料語意。
 
-最小刪除 journal 不含 Email、帳務或密碼，無 account FK；保留到所有舊備份副本到期銷毀，供隔離還原對帳。011 之前的刪除沒有此紀錄。工具／防呆／最後切換前對帳流程見 [部署文件](deployment.md#9-隔離還原與刪除帳號對帳)；本機合成測試不代表正式備份已配置。
+最小刪除 journal 不含 Email、帳務或密碼，無 account FK；保留到所有舊備份副本到期銷毀，供隔離還原對帳。011 之前的刪除沒有此紀錄。工具／防呆／最後切換前對帳流程見 [部署文件](deployment.md#8-隔離還原與刪除帳號對帳)；本機合成測試不代表正式備份已配置。
 
-Client 為重試一致性保存帳號綁定的待確認訂閱／虛擬訂單 payload 與 key；原生系統安全儲存、Web browser storage。同帳號重新登入／重啟恢復原操作，登出保留，App 內刪除帳號清除；儲存失敗會停止首次送出，不以新 key 繼續不確定操作。
+Client 為重試一致性保存帳號綁定的待確認記帳草稿／訂閱／虛擬訂單 payload 與 key（時間以 UTC 保存），以及尚未確認的 AI 撤回；原生系統安全儲存、Web browser storage。同帳號重新登入／重啟恢復原操作，登出保留，App 內刪除帳號清除；訂閱與訂單在儲存失敗時停止首次送出；記帳與撤回仍會送出，並提示確認結果前不要關閉 App。重試時若因登入過期、資格或頻率限制被拒，保留原 key，因為先前那次可能已存入。
 
 SMTP 關閉時註冊仍保存帳號，但不寫入 `emailVerifiedAt`；未驗證 Email 僅作登入識別，不作為郵件重設或客服恢復帳號的唯一憑據。現行 15–17 歲 guardian consent 由登入帳號的 App 內端點寫入，不依賴 SMTP；已核准紀錄保存方式但不保存監護人 Email。舊 Email token 仍受政策版本、revision、到期與一次性限制。012 是新增 nullable 欄位，既有已核准 Email 紀錄回填 `email`，不改 schema 的帳號資料邊界或秘密處理。備份0不代表最小刪除journal立即清除；仍需涵蓋尚存的舊備份副本。
 

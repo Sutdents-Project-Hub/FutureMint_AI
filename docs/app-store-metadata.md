@@ -13,8 +13,9 @@
 | 次要類別 | 財經 |
 | Bundle ID | `tw.futuremint.futuremintApp` |
 | 目前專案版本 | `1.0.0 (1)`；尚無已簽章／處理完成的商店 build |
-| 支援 URL | https://futuremint-ai-api.beioverworked.com/support |
-| 隱私政策 URL | https://futuremint-ai-api.beioverworked.com/privacy |
+| 帳號 | 改用學生的 Apple 開發者帳號，需重新建立 App 紀錄與 Bundle ID |
+| 支援 URL | 新 API 網址 `/support`（Railway 部署後填入；舊環境為 https://futuremint-ai-api.beioverworked.com/support ） |
+| 隱私政策 URL | 新 API 網址 `/privacy`（同上） |
 | 關鍵字 | 記帳,預算,零用錢,訂閱,儲蓄,複利,金錢教育,理財學習,收支,學生,目標,虛擬投資 |
 
 ### 行銷宣傳文字
@@ -29,10 +30,10 @@ FutureMint AI 陪你從生活中的每一筆收支開始，練習管理預算與
 手動記錄收入與支出，查看收支變化與「需要／想要」分類。啟用第三方 AI 並同意資料處理說明後，可用繁體中文輸入消費內容，檢查及修改草稿，再自行確認保存。
 
 【看清訂閱與預算】
-管理月繳或年繳訂閱，分開查看訂閱承諾與實際付款。可選擇開啟 iPhone 本機續訂提醒；通知需授權，提醒設定需在 App 內同步。
+管理月繳或年繳訂閱，分開查看訂閱承諾與實際付款。可選擇開啟手機本機續訂提醒；通知需授權，提醒設定需在 App 內同步。
 
 【學習金錢觀念】
-透過短篇教材理解預算、消費與風險。AI 功能需另外同意，拒絕 AI 仍可使用符合帳號資格的手動記帳及固定教材。
+透過短篇教材理解預算、消費與風險。AI 功能需另外同意，拒絕 AI 仍可使用符合帳號資格的手動記帳及固定教材。18 歲以上使用者也可以改用自己的 AI 供應商金鑰，費用由自己的帳戶支付。
 
 【探索未來情境】
 FutureSeed 以合成路徑呈現儲蓄及複利情境。投資練習場使用延遲行情與虛擬資金，練習理解配置、價格變動及費用。
@@ -50,7 +51,7 @@ FutureMint AI is a Traditional Chinese financial education and budgeting app int
 
 The dedicated review account is supplied in the sign-in fields. Guest mode provides synthetic data without registration. Account services are intended for ages 15+. For ages 15–17, a parent or legal guardian reads the disclosure and confirms on the child’s device; this is a declaration, not identity verification. No guardian email is required.
 
-AI processing requires separate in-app consent showing the current provider and data handling terms. Manual records and fixed learning materials remain available to eligible users who decline AI. Family summary sharing is optional and separate from guardian approval and AI consent.
+AI processing requires separate in-app consent showing the current provider and data handling terms. The default provider is OpenAI. Users who declared they are 18 or older may optionally use their own API key from OpenAI, Anthropic or xAI; no key is needed for review and the app does not sell or unlock any digital content through keys. Manual records and fixed learning materials remain available to eligible users who decline AI. Family summary sharing is optional and separate from guardian approval and AI consent.
 
 Account deletion is available in the app settings and requires the current password and confirmation. Renewal notifications are scheduled locally on iPhone after notification permission is granted; no remote push notification service is used.
 
@@ -86,14 +87,17 @@ Apple 的「其他財務資訊」涵蓋收入等資料；不連銀行不等於�
 - **年齡問卷**：App 有自行選擇年齡及服務資格門檻，不查驗身分證件；是否依 Apple 當前定義填入「年齡確認」已請營運者確認。問卷尚未保存，不能將準備中的回答視為完成。
 - **App Privacy**：程式端收集項目已整理於上節；正式 API／平台請求日誌的欄位、保存期限及供應商處理用途仍待證據。診斷資料與用途分類尚未保存或發布。
 
-2026-10-04 公開配置檢查：正式 API health、hosted／postgres、現行 App 內監護人政策及註冊能力通過；繁中／英文 privacy／support 均可讀取，但營運資訊與本機已確認名稱不一致，正式 build gate 仍阻擋。待取得 Coolify 管理頁及部署授權後，在 `futuremint-ai-api` 的 Environment Variables 將 runtime `SERVICE_OPERATOR` 設為 `FutureMint AI 團隊`，保存並重新部署 API，再重跑 `app/tool/check_release_readiness.py`。管理頁登入及部署尚未執行，不公開秘密值。
+2026-10-04 對舊環境的公開配置檢查發現營運名稱不一致，新環境部署時直接填 `FutureMint AI 團隊` 即可，再重跑 `app/tool/check_release_readiness.py`。
 
 Xcode 與 iPhone 17 Pro Max 模擬器已重新開啟；模擬器仍可顯示既有 FutureMint AI 訪客畫面。ASC 起初導向登入且 Chrome 擴充功能視窗阻擋操作；使用者處理後，已重新讀取 FutureMint AI 的 App 資訊頁，確認登入恢復、狀態仍是準備提交。這些恢復操作不代表 signed build、問卷或送審完成。
 
-可向量界客服提供以下詢問文字；本輪未代寄：
-
-> 我們預計在臺灣上架含 15–17 歲監護人同意流程的教育 App，使用量界 gpt-4o-mini API。請提供適用此 API 的隱私政策／資料處理條款及營運主體，並說明實際上游服務商、傳送內容及回覆是否用於訓練／人工審閱／廣告或跨公司追蹤、prompt／回覆／IP／日誌／備份的保存期限、處理國家、刪除申請與上游刪除方式，以及是否允許上述未成年人使用情境。請附可引用的文件或書面答覆；我們不會寄送使用者資料或 API 金鑰。
-
-公開頁面查核目前未取得足以填補上述用途、保存及上游資訊的條款；沒有證據時不宣稱第三方「不保存／不訓練／不追蹤」。取得書面資料後再完成問卷與公開告知。
+原先待向量界確認的資料條款已不再需要：系統 AI 於 2026-12-28 改為 OpenAI，公開資料說明見 [外部整合](integrations.md#各家資料處理公開說明的依據)。
 
 內容權利聲明已完成：已核對 TWSE 開放資料 11549 與顯名義務，App 補上「行情資料授權」；使用者確認 AI 角色沒有使用未授權的第三方圖片／知名角色，且團隊同意用於上架。依明確授權在 ASC 保存「是，此 App 具有第三方內容的必要權利」，重新載入確認保留。
+
+## 2026-12-28 更新：學生帳號與雙平台
+
+- 現有商店紀錄屬於另一個開發團隊，且從未發布過版本，不符合 [Apple 的轉移條件](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria)。需在學生帳號建立新的 App 紀錄與 Bundle ID，文案與問卷依據可沿用。
+- 舊截圖是改版前的畫面，送審前要以新版重新製作。
+- App 只要求通知權限，且只在使用者開啟訂閱提醒時詢問。隱私問卷要加入「使用者自備的 API 金鑰」屬於帳號相關資料的判斷。
+- Google Play 需另外完成：開發者帳號驗證、資料安全表單、內容分級、目標年齡層與內容、隱私權政策網址、刪除帳號網址（可用 API 網址 `/support#delete-account`）、上傳金鑰與 Play App Signing。個人帳號可能需要先完成封閉測試，以 [Play Console 說明](https://support.google.com/googleplay/android-developer/answer/14151465)為準。

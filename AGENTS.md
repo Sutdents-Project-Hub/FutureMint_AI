@@ -4,13 +4,13 @@
 
 - 本檔適用於整個 `FutureMint AI` repository；子目錄若有更具體的 `AGENTS.md`，只在該範圍內補充本檔。
 - 依序遵守使用者當次指示、本檔、根目錄 `README.md`、`docs/` 與元件 README；內容衝突時先停止並確認。
-- 目前階段：由第六屆中學生黑客松決賽原型轉為正式產品準備（使用者於 2026-09-06 核准）。主辦方 Azure 環境已關閉；使用者確認既有 Coolify 三 Resources 曾部署成功，本輪版本、runtime 設定與正式使用流程仍需重新部署及驗收。
+- 目前階段：由第六屆中學生黑客松決賽原型轉為正式產品準備（使用者於 2026-09-06 核准）。使用者於 2026-12-28 決定新正式環境改用 Railway（Singapore），專案已建立但尚未部署；既有 Coolify 仍執行舊版，舊資料不搬移，停用需另外授權。
 - Git repository 名稱：`FutureMint_AI`。全新專案的初始 branch 為 `main`。
 - Project slug：`futuremint-ai`。
 - 本機 Docker Compose project：`futuremint_ai`；主要 `compose.yaml` 必須明確設定頂層 `name: futuremint_ai`。
-- Coolify project：`futuremint-ai`；Coolify services：`futuremint-ai-web`、`futuremint-ai-api`、`futuremint-ai-postgres`。
+- Railway project：`futuremint-ai`，API service `futuremint-ai-api`；既有 Coolify project：`futuremint-ai`，services：`futuremint-ai-web`、`futuremint-ai-api`、`futuremint-ai-postgres`。
 - Compose services 使用 `web`、`api`、`postgres`，不設定 `container_name`；容器名稱由 Compose project 與 service role 產生。
-- 根目錄 `compose.yaml` 只供本機三容器整合驗證；Coolify iPhone production 使用 `backend/Dockerfile` 的 API Application 與受管 PostgreSQL Resource；`app/Dockerfile` 的 Web Application 僅供選用測試，保持獨立 Resource，不得把本機 Compose 當正式入口。
+- 根目錄 `compose.yaml` 只供本機三容器整合驗證；正式環境使用 `backend/Dockerfile` 的 API 與平台受管 PostgreSQL；`app/Dockerfile` 的 Web 僅供選用測試，不得把本機 Compose 當正式入口。
 - 產品型態：`hybrid`。
 - Bootstrap 模式：`executable`；Flutter 與 Fastify API 均需以 manifest、lockfile、Dockerfile 與實際品質指令維持此狀態。
 
@@ -31,18 +31,18 @@
 ### 假設與未決事項
 
 - 主 Persona 是開始管理零用錢與數位消費的中學生；正式服務採臺灣 15+，15–17 歲由家長或法定代理人在 App 內勾選聲明並確認。這不是身分驗證；服務資格、家庭摘要分享與 AI 授權各自獨立，正式未成年人營運條件仍待查核。
-- 主要 Demo 面保留 Flutter Web 或 Android；正式 iOS 僅支援 iPhone。Apple 簽章、正式 domain、Email 驗證與重設信的 SMTP 實際送達仍待確認；監護人同意可由 App 內完成。使用者選擇本輪不建立定期資料庫備份。
+- 正式目標為 iPhone 與 Android，Web 僅供測試；iOS 不支援 iPad。App 會改用學生的 Apple 開發者帳號重新打包。Apple 簽章、正式 domain、Email 驗證與重設信的 SMTP 實際送達仍待確認；監護人同意可由 App 內完成。使用者選擇本輪不建立定期資料庫備份。
 - 訂閱方案資料來源及青少年可用性測試的同意／去識別方式尚待團隊定案。
 
 ## 專案事實與邊界
 
 青少年 AI 金錢決策教練，將主動輸入的收入、支出與訂閱轉為預算回饋、個人化金融微課程與教育性複利預覽。
 
-- 已確認 executable components：`app/` 是 Flutter Android／iOS／Web Client；`backend/` 是 Fastify TypeScript／Node.js 22 後端。
+- 已確認 executable components：`app/` 是 Flutter Android／iOS／Web Client；`backend/` 是 Fastify TypeScript／Node.js 26 LTS 後端。
 - `design/` 是沒有 runtime、manifest 或部署生命週期的設計支援資產；`docs/` 是產品、架構、競賽、測試與部署依據，兩者不冒充 executable component。
 - 專案結構採公司慣例的固定 component roots：`app/`、`backend/`、`design/` 與 `docs/`；`app/`、`backend/` 本身就是 framework root，manifest 直接位於 component 根目錄，不得再建立 project-name 或 framework-name wrapper。
-- Flutter、Fastify、Node.js 22 與 npm 是已實作且可驗證的學生技術選型；除非另行核准遷移，不為了套用公司新專案基線而更換框架、runtime 或 package manager。
-- 已選定 Coolify 獨立 Resource 架構：正式 iPhone 使用 Fastify API Application、PostgreSQL Database；Flutter Web Application 為可停用的測試入口；AI 僅由 API 呼叫，量界智算為主，可明確設定官方 OpenAI，不自動切換。供應商／模型／公開條款變更須重新授權；未驗收的 DNS、資料庫、SMTP、備份與外部 AI 連線不得描述成已完成。
+- Flutter、Fastify、Node.js 26 LTS 與 npm 是已實作且可驗證的學生技術選型；除非另行核准遷移，不為了套用公司新專案基線而更換框架、runtime 或 package manager。
+- API 與 PostgreSQL 為獨立部署單位；Flutter Web 為可停用的測試入口。AI 僅由 API 呼叫：系統預設 OpenAI；已聲明 18 歲以上的使用者可改用自己的 OpenAI、Claude、Gemini、Grok 金鑰，加密保存於後端，15–17 歲固定使用系統預設，不自動切換。供應商／模型／公開條款變更須重新授權；未驗收的 DNS、資料庫、SMTP、備份與外部 AI 連線不得描述成已完成。
 - Repository 與專案根目錄名稱維持 `FutureMint_AI`；Coolify resources 與新技術識別優先使用 `futuremint-ai` 或平台既有命名慣例。
 - 新 component id、路徑與一般文件名使用能表達責任的 lowercase kebab-case；固定角色優先使用 `app`、`web`、`cms`、`backend`、`packages`、`design` 與 `docs`。
 - 保留現有且可工作的框架慣例；新增 executable component 時直接建立在對應固定 root，不新增無必要的分類包層。
@@ -85,7 +85,7 @@
 
 - 真實 API key、token、secret、password、private key、cookie、憑證、Webhook URL、production `.env`、個資與未公開資料不得寫入程式、文件、log、commit 或範例。
 - `.env.example` 只保留變數名稱與安全 placeholder；前端或 App 可見的設定不得被當成秘密，敏感操作必須由可信任後端或平台執行。
-- `backend/.env.example` 是安全的變數名稱索引；本機實際值放在已忽略的 `.env`，部署值放 Coolify Environment Variables。`DATABASE_URL`、`LIANGJIE_API_KEY` 等秘密只能設為 runtime secret，不得設成前端 build argument 或寫入 repository。
+- `backend/.env.example` 是安全的變數名稱索引；本機實際值放在已忽略的 `.env`，部署值放平台的 runtime 環境變數。`DATABASE_URL`、`OPENAI_API_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY` 等秘密只能設為 runtime secret，不得設成前端 build argument 或寫入 repository。
 - 合約、協議、報價、法務／商業文件、客戶或學生個資預設不提交；若專案確實需要公開的競賽文件，先逐檔確認內容與授權。
 - 使用資料集、模型、圖片、字型、套件或程式碼前確認來源、授權與競賽規則；README 記錄必要 attribution，不自行選擇 LICENSE。
 
@@ -103,7 +103,7 @@
 
 ## 部署與交接
 
-- 部署不是初始化的一部分；未經明確要求，不建立 Coolify／雲端資源、資料庫、DNS、bucket、secret、release 或 production 連線。
+- 部署不是初始化的一部分；未經明確要求，不建立 Railway／Coolify／雲端資源、資料庫、DNS、bucket、secret、release 或 production 連線。
 - 有 `docs/deployment.md` 時以其為部署依據；設定尚未驗證時保持「尚未驗證」，不得複製其他專案的 port、domain、Docker 或 healthcheck。
 - 若新增可獨立部署 component，先為它建立自己的 Dockerfile Resource 契約（base directory、port、healthcheck、公開路由、runtime／build variables、backup 與 rollback），而不是加入 production Compose。
 - 交接給學生前，確認 README 能說明目前能做什麼、如何啟動與驗證、已知限制、環境變數來源、部署狀態及下一步。
@@ -118,4 +118,4 @@
 - `MAIL_PROVIDER` 未填或 `disabled` 可啟動 production、註冊及登入，不要求 Email 驗證；信箱只作未驗證登入識別、不改寫 emailVerifiedAt。新的驗證／重設／監護人寄信停用；符合新政策的 15–17 歲帳號可由本人登入後交由家長或法定代理人在 App 內勾選聲明，不以此證明身分。SMTP 啟用後要求信箱驗證，寄信重設只使用已驗證信箱；不依未驗證 Email 處理帳號復原。舊 email guardian token 流程仍存在，受服務政策版本與資格 revision 限制。
 - `BACKUP_RETENTION_DAYS` 預設 `0`，表示不建立定期資料庫備份；不刪 volume、既有備份或最小刪除 journal。
 - 公開說明的內建預設在 `backend/src/config/publicConfig.ts`；真實營運者、客服、API origin、資料地區與政策確認仍需設定。
-- 供應商公開說明可維護於 `backend/src/config/providerPolicies.ts` 或既有 `*_DATA_*` runtime overrides；缺少／未確認時只停用外部 AI，API 手動功能仍可啟動。不得虛構上游、保存或訓練承諾。
+- 供應商公開說明維護於 `backend/src/config/providerPolicies.ts`，附官方來源與查證日期；系統 OpenAI 可用 `OPENAI_DATA_*` 覆寫；缺少／未確認時只停用外部 AI，API 手動功能仍可啟動。不得虛構上游、保存或訓練承諾。

@@ -1,12 +1,11 @@
 # 安全、身份與隱私
 
-## 2026-10-29 資安維護接續
+## 2026-12-28 更新
 
-保留既有 auth／年齡／監護人／AI 同意及資料權限，僅修補 Node 22、Fastify、Nodemailer、Zod 與間接依賴。完整 npm audit 由 7 項降至 0；這是本次套件圖結果，不表示完整產品或所有供應鏈均無風險。Node 22.23.4 含官方 Brotli 安全回補；Docker Debian 12 更新 `libbrotli1` 至 `1.0.9-2+deb12u1`，npm 自有 Undici 明示修至 6.29.1。
-
-既有 18 項 API runtime 設定關閉 build-time 旗標，含資料庫及模型 key，原加密值與 runtime flag 保持，無憑證輪替；不宣稱歷史 image／build cache 的秘密風險已消除。本輪備份、真還原與證據僅在 VPS 私有區處理及加密，正式 DB／憑證不下載工作站。外部 AI／SMTP／真人帳號不作安全回歸測試；供應商條款、身份與上架限制仍沿原規則。
-
-來源：[Node 22.23.4 安全發行](https://nodejs.org/en/blog/release/v22.23.4)、[Debian Brotli 修版](https://security-tracker.debian.org/tracker/CVE-2026-111497)。驗證與限制見[測試證據](testing-and-evidence.md#2026-10-29-資安維護)。
+- 執行環境改用 Node.js 26 LTS，直接依賴全部升級；實際版本與 `npm audit` 結果見[測試證據](testing-and-evidence.md)。
+- 系統 AI 改為 OpenAI 官方 API；新增成年使用者自備金鑰，規則見下方「使用者自備的 AI 金鑰」。
+- 補強安全標頭、日誌遮蔽、逾時與平順關閉，並為 Railway 新增明確開啟的來源 IP 設定。
+- 2026-10-29 的維護紀錄保留在[測試證據](testing-and-evidence.md#2026-10-29-資安維護)與[部署說明](deployment.md#2026-10-29-資安維護)。
 
 ## 身份與授權
 
@@ -33,7 +32,7 @@
 
 - Fastify body limit 32 KiB；Zod 驗證 request。
 - CORS 僅允許 `ALLOWED_ORIGINS` 完整 origins；未填時使用 PUBLIC_BASE_URL 的 API自身origin；production 只接受 HTTPS origin，帶 path／尾端 `/` 或格式錯誤即拒絕啟動。
-- 全域 rate limit 120 requests／minute；auth routes 10 requests／minute；AI 產生／陪讀 routes 20 requests／minute。正式 PostgreSQL adapter 使用跨 instance 原子計數；另外限制同一 email 的帳號請求與同一 user 的 AI 請求，key 只存 hash。`TRUSTED_PROXY_CIDRS` 只接受實際連入的 proxy IP／CIDR，空值不信任 forwarding headers；不得用 hop count。VPS firewall 不得公開 container port。
+- 全域 rate limit 120 requests／minute；auth routes 10 requests／minute；AI 產生／陪讀 routes 20 requests／minute。正式 PostgreSQL adapter 使用跨 instance 原子計數；另外限制同一 email 的帳號請求與同一 user 的 AI 請求，key 只存 hash。來源 IP 有兩種設定，只能擇一：`TRUSTED_PROXY_CIDRS` 只接受實際連入的 proxy IP／CIDR；`CLIENT_IP_HEADER=x-real-ip` 只在容器僅能經由平台代理連入時使用（Railway）。兩者都空白時不信任任何轉送標頭，也不使用 hop count。自架主機的防火牆不得公開 container port。
 - Response 使用 no-store、nosniff、frame deny、referrer policy 與 restrictive CSP。
 - PostgreSQL query 全部使用 parameter placeholders。
 - AI 回覆視為不可信任：去 fence／抽 JSON 後再做 schema、列舉、金額、日期與範圍驗證；教育回答只接受嚴格 topic ID／不重複的順序，不接受模型提供的正文、建議或 URL；畫面內容一律從受控繁體中文教材取得。解析建議理由、澄清與拒絕文案也映射為程式提供的說明，無效結構回 `ai_invalid_output`。
@@ -43,17 +42,18 @@
 
 ## 秘密
 
-只放 API Coolify runtime environment：
+只放 API 的平台 runtime 環境變數：
 
 - `DATABASE_URL`
-- `LIANGJIE_API_KEY`
+- `OPENAI_API_KEY`
+- `AI_CREDENTIAL_ENCRYPTION_KEY`、`AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`
 - `SMTP_USER`、`SMTP_PASSWORD` 等郵件認證資料
 
 可公開但仍需正確設定：
 
 - Flutter build argument `API_BASE_URL`
 - API `ALLOWED_ORIGINS`
-- `LIANGJIE_BASE_URL` 與 model id（不是 authentication secret）
+- `OPENAI_MODEL`（不是機密）
 
 本機直接啟動 API 時，秘密只放已忽略的 `backend/.env`；本機 Docker Compose 則只放已忽略的根目錄 `.env`，由 Compose 在 API runtime 注入。歷史上可能存在的 ignored `local.settings.json` 不再使用，也不得讀取、提交或複製。GitHub repository、Dockerfile、build arguments、Flutter bundle、文件、測試 fixture 與 log 都不得含真實 key、password、token、connection URL 或學生資料。
 
@@ -64,19 +64,19 @@ SMTP 單元測試只用明示的合成帳密及 `smtp.example.invalid` 主機；
 - API log 只記 request ID、route outcome、provider event type 與安全的 latency／錯誤類型。
 - 不記錄 Authorization header、email、password、session token、capture 原文、完整財務事件、prompt、AI response、SQL connection string 或 stack response。
 - Client 只顯示可操作的安全錯誤；server error 不回 SDK／SQL／stack detail。
-- 正式 reverse proxy access log、Coolify build log 與 PostgreSQL log 也需檢查 retention 與存取權限。
+- 平台存取紀錄、建置紀錄與 PostgreSQL log 也需檢查 retention 與存取權限。
 
 ## 隱私與外部 AI
 
 當前外部供應商會收到單次 capture 文字；學習規劃只送分類、月預算及目標是否存在等最小摘要，陪讀只送問題與主題，不送完整流水或密碼。文字／貼上是唯一入口，沒有圖片或 OCR；原文不持久化，但傳送外部仍需明確授權。
 
-Client 顯示目前 provider、requested model、接收方與資料條款；API 的 `aiConfig.ts` 對 provider、model、base URL、recipients、terms 及 `PRIVACY_POLICY_VERSION` 產生 `third-party-ai-v2-<fingerprint>`，不包含 key 或其他 secrets。授權必須附當前 `policyVersion`；任一公開政策欄位變動後舊授權失效，量界與官方 OpenAI 四個入口均在 provider 前攔截。不自動切換 provider，拒絕／撤回後仍可使用手動功能及受控教材。
+Client 顯示目前 provider、requested model、接收方與資料條款；API 的 `aiConfig.ts` 對 provider、model、base URL、recipients、terms 及 `PRIVACY_POLICY_VERSION` 產生 `third-party-ai-v3-<fingerprint>`，不包含金鑰。授權必須附該帳號目前使用中供應商的 `policyVersion`；供應商、模型或公開說明變動後舊授權失效，四個 AI 入口都在呼叫供應商前攔截。不自動切換 provider，拒絕／撤回後仍可使用手動功能及受控教材。
 
-撤回會阻止新請求；已完成資格／授權 admission 的請求可能完成，不能承諾中途取消上游。供應商條款、保留、訓練、subprocessors、地區及刪除能力需營運查核，程式內同意不代表已法遵。TWSE request 只取公開市場資料，不送帳號、持倉或訂單。
+撤回會阻止新請求；結果不明時，App 先停用 AI 並持續重送，重開 App 後也一樣。已完成資格／授權 admission 的請求可能完成，不能承諾中途取消上游。供應商條款、保留、訓練、subprocessors、地區及刪除能力需營運查核，程式內同意不代表已法遵。TWSE request 只取公開市場資料，不送帳號、持倉或訂單。
 
 ## 部署 checklist
 
-- Coolify 與 GitHub 帳號啟用 MFA，GitHub App 只授權單一 private repository。
+- Railway、Coolify 與 GitHub 帳號啟用 MFA，GitHub App 只授權單一 private repository。
 - PostgreSQL 不公開 port；使用 internal URL 與唯一高強度 credentials。
 - Frontend／API 強制 HTTPS；`ALLOWED_ORIGINS` 不含 `*` 或 preview wildcard。
 - Secret 只設 runtime，部署或截圖前遮蔽。
@@ -107,19 +107,32 @@ iPhone／Android 提醒只在本機排程、不使用 APNs／FCM；通知正文�
 
 刪除 journal 用於防止舊備份還原後帳號復活，不含 Email、帳務、password／session。限制存取及加密異地保存，保留到所有早於刪除的備份副本銷毀；營運者確認銷毀後才可依保留政策清理。011 前的刪除不會自動補出紀錄；production 備份／隔離還原仍待驗收。
 
-訂閱建立與虛擬訂單的待確認意圖在 HTTP 前保存原請求／冪等鍵，按帳號 ID 隔離；原生使用 Keychain 等系統安全儲存，Web 使用該瀏覽器 storage。登出保留待確認意圖，供同帳號重新登入確認結果；App 內刪除帳號會清除本機該帳號意圖，若清除失敗顯示提示。這不包含 session token、模型 key 或自然語言原文；清除裝置資料亦會移除意圖。
+記帳、訂閱建立與虛擬訂單的待確認內容在 HTTP 前保存原請求／冪等鍵，按帳號 ID 隔離；原生使用 Keychain 等系統安全儲存，Web 使用該瀏覽器 storage。登出保留待確認意圖，供同帳號重新登入確認結果；App 內刪除帳號會清除本機該帳號意圖，若清除失敗顯示提示。另保存「撤回 AI 同意尚未確認」的標記。這不包含 session token、模型 key 或自然語言原文；清除裝置資料亦會移除意圖。
 
 ## 可選設定的安全界線
 
 寄信未啟用時，在查帳號前就明確回 mail_disabled，避免忘記密碼畫面宣稱已寄出；實際 SMTP 送達失敗仍採 generic accepted 避免帳號探測。無 SMTP 可註冊／登入，不強制 Email ownership；Email 保持未驗證，年齡／監護人與 AI 同意門檻仍維持。現行 15–17 歲監護人聲明走 App 內流程，不要求 SMTP；SMTP 開啟後，新的重設信只寄給已驗證信箱；未驗證／未知信箱仍回相同 accepted，不能依收件能力取得未驗證識別所屬帳號。
 
-供應商說明可維護於版本化 providerPolicies.ts；初始未確認，不宣稱量界上游、保存或訓練政策已查核。未確認政策的舊AI授權亦不放行；必須補完整說明並確認，再由使用者同意當前 fingerprint。公開隱私與支援頁按備份0／寄信狀態顯示實際模式，提供繁中／English，原生 App 只調整能力提示。
+供應商說明維護於版本化 `providerPolicies.ts`，附官方來源與查證日期。未確認的說明不放行舊的 AI 授權；使用者須同意目前版本。`reviewed=true` 代表營運者已閱讀並採用公開說明，不代表供應商作出額外保證，也不代替正式營運與上架驗收。
 
-2026-10-02 使用者核准以揭露資訊缺口的方式進行合成資料測試，設定範本見[量界測試設定](deployment.md#量界資訊不完整時的測試設定2026-10-02)。`reviewed=true` 可代表營運者已閱讀並採用這份包含未知項目的告知；不代表量界／上游保存、訓練、地區或刪除承諾已查核，也不代替正式營運與上架驗收。沒有新增略過開關，缺說明／未確認仍阻擋；使用者須同意當前 fingerprint，年齡、監護人、撤回、限額及後端金鑰界線維持。
+## 使用者自備的 AI 金鑰
+
+| 風險 | 作法 |
+|---|---|
+| 資料庫外洩 | AES-256-GCM 加密，每筆獨立隨機 IV；主金鑰只在 API runtime，不進資料庫 |
+| 把密文搬到別的帳號 | 加密時綁定帳號、供應商與金鑰版本，不符即無法解密 |
+| 從畫面、日誌或匯出看到金鑰 | 回應只有末四碼；日誌遮蔽；匯出不含；App 送出後立即清空輸入框，不寫入裝置 |
+| 被導向惡意網址 | 供應商主機固定在程式，不接受自訂網址 |
+| 未成年人使用 | 只開放已聲明 18 歲以上者，儲存與每次使用都檢查 |
+| 資格改變後金鑰留在伺服器 | 立即停止使用；設定頁仍列出「先前存的金鑰」，本人可移除 |
+| 濫用驗證端點 | 每帳號每分鐘 10 次，另有每日與並行上限 |
+| 主金鑰更換 | 舊值放 `AI_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`，只供解密並逐筆換新 |
+
+年齡是使用者自行聲明，不是身分驗證。主金鑰遺失時無法還原，使用者需重新填寫。Gemini 的年齡條款限制見[部署說明](deployment.md#3-ai-供應商)。
 
 ### 雙語公開說明（2026-10-02）
 
-`/privacy` 及 `/support` 提供繁中／英文與明暗主題；公開政策涵蓋帳號／資格與理財資料用途、可選 SMTP、外部 AI 接收者及傳送欄位、家庭分享、地區／保存、帳號刪除與最小 journal、裝置儲存／提醒、來源 IP／平台紀錄及資料權利。動態營運者、信箱、地區與供應商說明必須 HTML escape；帳號一次性 token 保留在 URL fragment、透過 POST 使用並清除網址，語言切換不得把 token 放入 query。政策未 reviewed 維持 503。供應商條款保留營運者確認的原文，英文頁不捏造訓練／保存或上游承諾；公開文字不能取代真實法律與平台設定驗收。
+`/privacy` 及 `/support` 提供繁中／英文與明暗主題；公開政策涵蓋帳號／資格與理財資料用途、可選 SMTP、外部 AI 接收者及傳送欄位、家庭分享、地區／保存、帳號刪除與最小 journal、裝置儲存／提醒、來源 IP／平台紀錄、不提供資料的影響及當事人權利（查詢或閱覽、製給複製本、補充或更正、停止蒐集處理利用、刪除）。新增或移除保存欄位、AI 傳送欄位或處理者時，要同步修改 `backend/src/http/public-page-content.ts` 的兩種語言。動態營運者、信箱、地區與供應商說明必須 HTML escape；帳號一次性 token 保留在 URL fragment、透過 POST 使用並清除網址，語言切換不得把 token 放入 query。政策未 reviewed 維持 503。內建的供應商說明在英文頁顯示對應譯文；營運者自訂的條款維持原文，不捏造訓練／保存或上游承諾；公開文字不能取代真實法律與平台設定驗收。
 
 ## Client 停止分享與發布檢查（2026-10-02）
 

@@ -4,29 +4,60 @@
 
 | 整合 | 已實作 | 已驗證 | 尚未驗證 |
 |---|---|---|---|
-| 量界智算 | OpenAI-compatible adapter、timeout／429／schema handling、JSON fence 容錯 | fake client unit tests | 正式 key、model access、quota、內容品質、production latency |
-| PostgreSQL | accounts／sessions／profiles／events／lessons repository、migration、idempotency | PostgreSQL 17 本機容器與 API 重啟持久化 | Coolify internal URL、backup／restore、production capacity |
-| Coolify | 兩個 Dockerfile、ports、health checks、三 Resource 設定文件 | 使用者確認既有三 Resources 曾部署成功 | 本輪 live health、runtime／domain／SMTP、重新部署與完整主線待驗收 |
+| OpenAI（系統預設） | Responses API、結構化輸出、`store:false`、逾時／429／拒答處理 | 假連線測試 | 真實金鑰、額度、內容品質與延遲 |
+| Claude／Gemini／Grok／OpenAI（自備金鑰） | 各家連線、金鑰驗證、加密保存、切換與重新同意 | 假連線與 PostgreSQL 測試；以假金鑰連到 OpenAI、Claude、Grok 官方主機，都正確回報金鑰無效 | 四家真實金鑰、生成內容與模型權限；Gemini 條款限制 |
+| PostgreSQL | accounts／sessions／profiles／events／lessons repository、migration、idempotency | PostgreSQL 17 本機容器與 API 重啟持久化 | Railway 私有連線、備份還原、正式容量 |
+| Railway | 專案已建立；環境變數範本與部署步驟 | MCP 可讀寫專案並建立服務 | GitHub 來源、部署、網域、資料庫與完整主線 |
+| Coolify | Dockerfile、health check、變數範本 | 舊版曾部署成功 | 本次改版未部署，需先更新變數 |
 | GitHub | private repository `main`、`.github/workflows/ci.yml` CI | 基線 `af7a5df` CI 成功：122 API／121 Flutter、未簽章 iOS 與 images | 本輪新狀態尚未執行遠端 CI；Auto Deploy 新狀態待驗收 |
 | 家庭帳號 | PostgreSQL family groups／members、邀請碼與摘要權限 | InMemory／PostgreSQL repository 契約與 service tests | 尚未做 production 多帳號實機驗收；已實作更新／停用，未提供家庭所有權轉移 |
 | 15–17 歲監護人聲明 | `GET /api/service-policy` 回報 `guardianConsentMethod=in-app`；登入本人呼叫 `/api/privacy/guardian-consent/in-app`；SMTP disabled 可用 | 本機 API／Flutter 測試 | App 內聲明不驗證法定代理人身分；新版本尚待部署與外部流程驗收 |
-| 第三方 AI 同意 | App 內 disclosure、啟用／撤回、versioned PostgreSQL state、量界 route server gate | Auth／HTTP／Flutter unit 與 widget tests | 量界／上游條款、retention、training、subprocessors 與 production E2E |
-| TWSE 市場資料 | 官方 OpenAPI adapter、timeout、schema、15 分鐘 cache、明確 fallback | 本機實際取得 2026-07-14 每日成交快照 | Coolify outbound HTTPS、上游可用性與長期欄位穩定性 |
+| 第三方 AI 同意 | App 內 disclosure、啟用／撤回、versioned PostgreSQL state、AI route server gate | Auth／HTTP／Flutter unit 與 widget tests | 正式環境完整流程 |
+| TWSE 市場資料 | 官方 OpenAPI adapter、timeout、schema、15 分鐘 cache、明確 fallback | 本機實際取得 2026-07-14 每日成交快照 | 正式環境對外連線、上游可用性與長期欄位穩定性 |
 | 虛擬投資 | 教學標的、虛擬買賣、持倉／成本／配置／訂單、事件骰子 | API／Flutter tests、PostgreSQL 重啟持久化 | 不含即時行情、配息、手續費、公司行動或真實成交撮合 |
 
-## 量界智算契約
+## AI 供應商
 
-- API base URL 預設 `https://liangjiewis.com/v1`，由 `LIANGJIE_BASE_URL` 注入。
-- Model id 由 `LIANGJIE_MODEL` 注入；範例值只是設定格式，實際可用 model 必須以團隊帳號驗證。
-- `LIANGJIE_API_KEY` 只存在 Fastify API runtime environment；Flutter、Nginx、GitHub 與 Docker build log 都不應取得。
-- 本機 Compose 預設選擇 deterministic demo；要驗證真實量界連線時，僅在 ignored 根目錄 `.env` 設定 `AI_PROVIDER=liangjie` 與量界 runtime values，再重建 API。不得將 key 放進 `compose.yaml`、Docker build argument 或前端設定。
-- Adapter 使用 OpenAI-compatible chat completions。因 relay 不保證所有 provider-specific parameters，程式以 prompt 要求 JSON，再自行去除 Markdown fence、抽取 object、做 schema 與語意驗證。
-- Lesson、learning plan、coach、capture 的使用者可見文字會再驗證繁體中文與常見簡體字；schema 失敗時回 `ai_invalid_output`，不把英文內容直接顯示給使用者。Coach 另接受 `brief`、`example`、`steps` 個人化回答方式。
-- 單次操作共用總 deadline（預設 12 秒），最多兩次上游嘗試、預設最多 2048 output tokens，429 與修復重試皆消耗同一 budget；invalid JSON 或 schema mismatch 時，adapter 會以相同最小化 context 重新要求一次完整合規 JSON，仍不合格才回安全且可觀察的 domain error。不記錄 prompt、原文、key 或完整 provider body。
-- 不自動 fallback 到 deterministic provider，避免把 Demo 結果冒充即時 AI。
-- 只有當前由公開政策 fingerprint 產生的 `third-party-ai-v2-<fingerprint>` 明確授權才可進入外部 AI provider；parse、lesson、learning plan 與 coach 的 HTTP routes 都在呼叫 provider 前檢查，未授權回 `ai_consent_required`。
+### 選用模型（2026-12-28 查證官方文件）
 
-量界智算是第三方 relay。部署前需確認帳號、模型供應來源、資料處理條款、費率、額度、內容政策、穩定性與競賽規則；不應假設它等同原模型供應商的 SLA 或隱私承諾。
+| 供應商 | 用途 | 推薦模型 | 其他可選 |
+|---|---|---|---|
+| OpenAI | 系統預設、自備金鑰 | `gpt-6-luna` | `gpt-6.1-terra`、`gpt-6.2-sol` |
+| Anthropic Claude | 自備金鑰 | `claude-haiku-5-5` | `claude-sonnet-5-6`、`claude-opus-5-6` |
+| Google Gemini | 自備金鑰 | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
+| xAI Grok | 自備金鑰 | `grok-4.7` | `grok-4.3` |
+
+- 選 `gpt-6-luna` 的理由：本服務只做短文整理與教材選題，它支援結構化輸出，牌價每百萬 token 輸入 US$0.10、輸出 US$0.50，是三個可選 OpenAI 模型中最低的。
+- 舊的 `gpt-4o-mini`、`gpt-4o`、`gpt-4.1` 系列將於 2027-01-14 停用，已從允許清單移除。
+- 量界智算已移除。`AI_PROVIDER=liangjie` 會停止啟動，不會默默改用別家；歷史紀錄仍可讀取。
+- 模型清單與資料說明以 `backend/src/config/providerPolicies.ts` 為準。新增模型前先查官方文件並補測試。
+
+### 共用規則
+
+- 主機固定寫在程式內，不接受自訂網址，也不跟隨轉址：`api.openai.com`、`api.anthropic.com`、`generativelanguage.googleapis.com`、`api.grok.com`（xAI 官方文件的現行主機）。
+- 四家共用提示詞、範圍過濾、輸出 schema 與繁體中文檢查，差別只有連線方式。送出前轉成各家都支援的 schema，回來再用原本的 Zod 規則嚴格驗證。
+- 單次操作共用總時限（預設 12 秒），最多兩次嘗試，429 與格式修復都算在內。
+- 不記錄提示詞、原文、金鑰或供應商回應。
+- 教育功能只選擇教材編號，正文來自受控教材。
+
+### 自備金鑰
+
+- 限已聲明 18 歲以上且符合服務資格的帳號，執行時會再次檢查。
+- 儲存前先向供應商驗證金鑰與模型，再以 AES-256-GCM 加密；加密時綁定帳號與供應商，搬到別的帳號無法解開。
+- 回應、日誌、錯誤與資料匯出都不含金鑰，只顯示末四碼。刪除帳號時一併刪除。
+- 金鑰失效或額度不足時直接告知使用者，不改用系統金鑰。
+- `AI_BYOK_PROVIDERS` 可個別停用供應商；沒有設定加密金鑰時整個功能停用。
+
+### 各家資料處理（公開說明的依據）
+
+| 供應商 | 官方說法摘要 | 來源 |
+|---|---|---|
+| OpenAI | API 資料預設不訓練；濫用監測紀錄最多 30 天 | [Your data](https://developers.openai.com/api/docs/guides/your-data) |
+| Anthropic | 商用 API 預設不訓練；一般 30 天內刪除，另有例外 | [保存](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)、[訓練](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) |
+| Google | 免費方案內容可能用於改善產品並由人工審閱；付費方案不用於改善產品；使用者須滿 18 歲，且不得用於可能由未滿 18 歲者使用的 App | [Terms](https://aistudio.google.com/docs/terms) |
+| xAI | 未經明確許可不訓練；請求與回覆保存 30 天後刪除 | [Security FAQ](https://docs.grok.com/developers/faq/security) |
+
+這是供應商公開說法，不是本專案的保證。Gemini 的條款限制需在上線前處理，見 [部署說明](deployment.md#3-ai-供應商)。
 
 ## Deterministic demo provider
 
@@ -36,11 +67,11 @@
 - 可重現 unit／integration tests。
 - 30-case 合成繁中 regression evaluation。
 
-它不是量界模型，也不是登入模式的自動 fallback。簡報需將 deterministic 30/30 與量界真實模型實測分開陳述。
+它不是真實模型，也不是登入模式的自動備援。30/30 的結果不能當成模型準確率。
 
 ## PostgreSQL
 
-API 只透過 parameterized SQL 存取 Coolify PostgreSQL。`DATABASE_URL` 只放 API runtime secret。Database 不應有 public port；開發者若需管理，使用 Coolify console、受控 tunnel 或短時 allowlist，不把 connection URL 分享到群組或文件。
+API 只透過 parameterized SQL 存取 PostgreSQL。`DATABASE_URL` 只放 API runtime secret，資料庫不開公網連線，也不把連線字串貼到群組或文件。
 
 ## 市場資料與模擬交易
 
@@ -60,9 +91,7 @@ API 只透過 parameterized SQL 存取 Coolify PostgreSQL。`DATABASE_URL` 只�
 
 ## Private GitHub 自動部署
 
-Coolify 應以 GitHub App（只授權 `FutureMint_AI` private repository）或該 repository 的唯讀 Deploy Key 取得程式碼。啟用 webhook／automatic deployment 後，`main` push 會觸發前端與 API applications 重新 build；PostgreSQL Resource 不從 GitHub build。
-
-使用者確認既有 Coolify 三 Resources 曾成功部署；目前 live health、DNS／TLS、runtime 設定與完整使用者流程尚未在本輪驗證。本次程式變更需由使用者自行重新部署並驗收，詳細設定見 [部署說明](deployment.md)。
+Railway 與 Coolify 都透過各自的 GitHub App 讀取 `FutureMint_AI`，只授權這一個 repository。推送 `main` 會觸發已連線且開啟自動部署的服務；資料庫不從 GitHub 建置。設定步驟見 [部署說明](deployment.md#11-github-來源)。
 
 ## 明確不整合
 
@@ -72,22 +101,16 @@ Coolify 應以 GitHub App（只授權 `FutureMint_AI` private repository）或�
 
 SMTP adapter 已實作 TLS、一次性驗證／密碼重設信與 sanitized error；只以 fake mailer 測試，沒有寄出真實信件。正式 mail host／sender、DNS SPF／DKIM／DMARC、送達率、帳號權限及費用仍待確認。
 
-量界教育功能改為 strict topic ID selection，教學內容來自受控教材；parse 仍抽取事件結構，金額需使用者確認。公開 `/privacy` 由營運設定提供第三方資料條款，未確認不得發布。
+AI 整理的金額需使用者確認。公開 `/privacy` 列出系統預設與四家供應商的資料說明，未確認不得發布。
 
-## 官方 OpenAI 與共享請求門檻
+## 共用請求門檻
 
-量界為預設選擇；使用者核准可透過 `AI_PROVIDER=openai` 明確切換官方 OpenAI，固定 `https://api.openai.com/v1`，拒任意 OpenAI base URL。使用 `OPENAI_MODEL`、`OPENAI_API_KEY`、`OPENAI_DATA_RECIPIENTS`、`OPENAI_DATA_TERMS_DISCLOSURE`、`OPENAI_DATA_TERMS_REVIEWED` 與共用 `PRIVACY_POLICY_VERSION`。量界使用相同 `LIANGJIE_` 前綴公開政策欄位。Secrets 只在 API runtime。實際 allowlist 以 `backend/src/config/aiConfig.ts` 為準，官方 adapter 使用 strict Structured Outputs；固定模型 snapshot 優先，加入新模型需先確認能力。
-
-所有外部 provider 經共享 admission gate：台北每日 user 30／global 300 次，最多 5 個 operation leases；上限可由 `AI_DAILY_USER_LIMIT`、`AI_DAILY_GLOBAL_LIMIT`、`AI_MAX_CONCURRENCY` 設定。PostgreSQL 原子計數跨 instances 共用，lease 釋放失敗會到期回收，額度／資料庫確認失敗時阻擋請求，不放行。Client AI 20 秒，其餘 API 12 秒；server `AI_OPERATION_TIMEOUT_MS` 預設 12000、`AI_MAX_OUTPUT_TOKENS` 預設 2048。
-
-本輪不使用真實 key 或供應商請求；本機 fake-client 結果不代表正式模型品質、費率或條款已驗收。GitHub Models 於 2026-07-30 退役，未列入替代供應商：[GitHub 官方文件](https://docs.github.com/en/github-models)。官方能力依據：[Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)、[GPT-4.1 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini)。
+系統 AI 經共用門檻：台北每日每人 30 次、全站 300 次，同時最多 5 個。自備金鑰不計入全站額度，每人每日上限 200 次，仍受並行限制。PostgreSQL 原子計數跨 API instance 共用，額度確認失敗時阻擋請求。Client AI 逾時 20 秒，其餘 12 秒。
 
 拒絕／撤回 AI 授權或目前唯讀時，學習頁可經 `/api/education/catalog` 讀取固定受控教材；不產生外部 AI 請求。Catalog 不含個人摘要，完成標記僅在當前 Client 記憶體，不保存於帳戶；AI 個人化選題仍需當前資格及授權。
 
 ## 簡化部署的整合開關
 
-分類：已核准範圍調整。正式 iPhone 只啟動 API／PostgreSQL，Web 為選用測試。SMTP 為部署可選項；未填／disabled 時開放註冊與登入、不要求 Email 驗證，Email 只作未驗證登入識別，不寫入 emailVerifiedAt。新的驗證／寄信重設／舊式監護人寄信回 mail_disabled；現行 15–17 歲可由家長或法定代理人在 App 內勾選聲明，不依賴 SMTP。此聲明不驗證身分；家庭摘要與 AI 授權仍分開，未完成監護人同意者不能寫入受限資料，可使用訪客。SMTP 啟用後仍需驗證信箱，密碼重設只寄給已驗證信箱。
+SMTP 為部署可選項；未填／disabled 時開放註冊與登入、不要求 Email 驗證，Email 只作未驗證登入識別，不寫入 emailVerifiedAt。新的驗證／寄信重設／舊式監護人寄信回 mail_disabled；現行 15–17 歲可由家長或法定代理人在 App 內勾選聲明，不依賴 SMTP。此聲明不驗證身分；家庭摘要與 AI 授權仍分開，未完成監護人同意者不能寫入受限資料，可使用訪客。SMTP 啟用後仍需驗證信箱，密碼重設只寄給已驗證信箱。
 
-供應商公開接收方／說明／reviewed 可放 backend/src/config/providerPolicies.ts；既有 PROVIDER_DATA_* env 可覆寫，覆寫說明後需重新確認。缺少說明／未確認時不阻擋 API 啟動，但阻擋外部 AI 授權與呼叫，保留手動及固定教材。模型與 key 仍為所選 live provider 必要值，不自動 fallback；量界上游承諾尚未確認，初始設定不虛構內容。
-
-2026-10-02 核准的簡化測試方式使用[如實揭露未知條件的 Runtime 範本](deployment.md#量界資訊不完整時的測試設定2026-10-02)，沿用既有 parser 及帳號授權。`reviewed` 是營運者確認公開告知，不能當作供應商條款查核證據；本輪無真實外部請求，文件支援 OpenAI／Gemini 格式也不證明所選 model、額度或結構化回覆可用。
+供應商說明缺少或未確認時不阻擋 API 啟動，但阻擋外部 AI 授權與呼叫，保留手動功能與固定教材。

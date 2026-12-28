@@ -4,10 +4,10 @@
 
 ## 展示前準備
 
-1. 開啟 Coolify production Flutter Web，確認登入畫面與 HTTPS。
-2. 使用專為決賽建立的 synthetic test account；預先查看 AI 資料說明並明確啟用，台上不顯示 email、password、token、key、database URL 或 Coolify secrets。
+1. 開啟正式環境的 App 或測試 Web，確認登入畫面與 HTTPS。
+2. 使用專為決賽建立的 synthetic test account；預先查看 AI 資料說明並明確啟用，台上不顯示 email、password、token、key、database URL 或平台 secrets。
 3. 確認 `/api/health` 為 ok、PostgreSQL healthy、`ALLOWED_ORIGINS` 正確。
-4. 先用合成文字確認量界 model 可用；若無網路，改用明確標示的訪客／deterministic demo。
+4. 先用合成文字確認系統 AI 可用；若無網路，改用明確標示的訪客／deterministic demo。
 5. 投影解析度先測 1440×900；手機備援測 375px。
 
 ## 四分鐘主線
@@ -36,7 +36,7 @@
 
 按「幫我整理」，App 收起鍵盤並捲至第一筆確認草稿；「再記一筆」輸入區位於草稿後。停在草稿：
 
-- 指出來源是「量界智算 AI 解析」；備援若是 deterministic demo 必須照實說。
+- 指出畫面標示的 AI 來源；備援若是 deterministic demo 必須照實說。
 - 說明 parse 不等於保存，可改金額、項目、分類與 AI 建議的需要／想要。
 - 按「確認並記下」後，API 才寫 PostgreSQL 並更新預算。
 
@@ -44,11 +44,11 @@
 
 ### 1:35–2:05　分析與訂閱提醒
 
-先看六個月收支與需要／想要比例，再開啟續訂提醒與方案比較。說明提醒是邀請檢查使用頻率，不代表一定浪費；價格是合成展示資料。
+先看六個月收支與需要／想要比例，再開啟訂閱頁的續訂提醒與「換方案試算」，現場輸入一個新價格看每月與每年差額。說明提醒是邀請檢查使用頻率，不代表一定浪費；試算只用自己輸入的數字，不是市場報價。
 
 ### 2:05–2:40　個人學習規劃
 
-進入學習，指出需要／想要、固定支出、複利與風險四段路線，再選一項微課行動。說明量界只收到最小摘要，輸出仍經 schema 驗證。
+進入學習，指出需要／想要、固定支出、複利與風險四段路線，再選一項微課行動。說明 AI 只收到最小摘要，輸出仍經 schema 驗證。
 
 ### 2:40–3:25　FutureSeed 與 AI 陪讀員
 
@@ -58,32 +58,33 @@
 
 ### 3:25–4:00　技術收尾
 
-「正式 iPhone 直接連 Coolify API，資料保存在獨立 PostgreSQL Resource；Flutter Web 只供選用測試。Flutter 以 Bearer token 呼叫 Fastify，後端才可接觸量界金鑰與資料庫；AI 回覆先過 schema，金額與複利由程式計算。Coolify 從 private GitHub 的 main 自動部署，不會讀我的電腦。」
+「App 直接連正式 API，資料保存在獨立的 PostgreSQL。只有後端能接觸 AI 金鑰與資料庫；使用者自備的金鑰會加密保存。AI 回覆先過 schema，金額與複利由程式計算。平台從 private GitHub 的 main 建置，不會讀我的電腦。」
 
-若評審仍問 Azure，明確說明主辦方已關閉環境、團隊改用自有 VPS 替代，並出示已取得的規則確認；不可把替代架構稱為 Azure。
+若評審仍問 Azure，明確說明主辦方已關閉環境、團隊改用其他雲端替代，並出示已取得的規則確認；不可把替代架構稱為 Azure。
 
 ## Q&A 備用展示
 
 - 投資練習場：20 秒指出 TWSE 延遲日期、虛擬現金、事件骰子與不提供買賣建議；只在被問到風險教育或資料來源時打開。
 - 孩子／家長角色與設定：展示家長建立 24 字元邀請碼、孩子加入，以及家長只看到預算／趨勢摘要、不看到交易明細；邀請可更新或停用，完整共管與所有權轉移仍未提供。
-- 隱私控制：展示量界智算的資料類別／用途、拒絕後仍可用的功能、撤回入口，以及需目前密碼與雙重確認的帳號刪除流程；不在台上真正刪除 demo account。
-- Coolify：只展示 Web／API health 與 PostgreSQL Resource 的 healthy 狀態，不露 private repository、database URL 或 secrets。
+- 隱私控制：展示使用中 AI 的資料類別／用途、拒絕後仍可用的功能、撤回入口，以及需目前密碼與雙重確認的帳號刪除流程；不在台上真正刪除 demo account。
+- AI 助理：展示系統預設與自備金鑰的差別、18 歲限制與切換後重新同意；不在台上輸入真實金鑰。
+- 部署平台：只展示 API health 與資料庫的正常狀態，不露 private repository、database URL 或 secrets。
 
 ## 降級展示
 
 | 情境 | 畫面與說法 |
 |---|---|
-| 量界 timeout／429／invalid output | 顯示安全錯誤與重試；不宣稱解析成功 |
-| PostgreSQL unavailable | API health 503，不顯示保存成功；保留尚未送出的草稿 |
+| AI 逾時／429／格式錯誤 | 顯示安全錯誤與重試；不宣稱解析成功 |
+| PostgreSQL unavailable | API health 503，不顯示保存成功；草稿留在畫面，恢復後按「再次確認」 |
 | 完全無網路 | 訪客模式只用記憶體，不保存、不與帳號同步 |
-| 新 deployment unhealthy | Coolify rollback 到上一個 healthy Web／API image |
+| 新 deployment unhealthy | 平台退回上一個正常的 API 部署 |
 | 主機不可用 | 用最後成功 build／錄影；口頭說明服務中斷 |
 | 資料錯誤 | 停止寫入，從已驗證 backup 還原到新 database |
 
 ## 不可宣稱
 
-- 不可說目前使用 Azure，或把 Coolify／量界稱成 Azure service。
-- 不可把 deterministic 30/30 當成量界模型準確率。
+- 不可說目前使用 Azure，或把現用平台稱成 Azure service。
+- 不可把 deterministic 30/30 當成真實模型準確率。
 - 不可說訂閱價格即時、方案一定符合資格、FutureSeed 是報酬預測。
 - 不可把 TWSE 日資料稱為即時行情，也不可把內建標的、骰子或 AI 解釋稱為推薦。
 - 不可說已完成 production 法遵、正式未成年人身份或真實金融串接。
@@ -101,9 +102,9 @@ AI 資料說明依供應商、傳送內容、啟用狀態與個人選擇分段�
 
 正式展示前先用合成帳號跑 Email／年齡／監護人資格；不要以真人未成年人資料做試驗。15–17 歲帳號示範將裝置交給家長或法定代理人，閱讀提示、勾選「年滿 18 歲／法定代理人／同意服務」聲明並繼續。明示這是聲明而非身分驗證；家庭摘要分享與 AI 同意獨立，孩子可在設定撤回監護人同意。
 
-在訂閱頁建立月繳或年繳合約，先指出承諾成本，再另外記付款或採用舊付款，確認沒有重複支出；編輯／停止保留實付。紀錄翻頁後摘要不變；示範手動輸入與本人 JSON 匯出。iPhone／Android 提醒選擇啟用；拒絕後示範「開啟通知設定」與返回更新，再啟用。明示 Android 送達可能受省電延後；Web 示範 App 內提醒，不說 APNs／FCM。裝置權限或送達未實測時只展示已驗證步驟。
+在訂閱頁建立月繳或年繳合約，先指出承諾成本，再另外記付款或採用舊付款，確認沒有重複支出；編輯／停止保留實付。紀錄翻頁或切換分類後摘要不變；示範手動輸入與本人 JSON 匯出。iPhone／Android 提醒選擇啟用；拒絕後示範「開啟通知設定」與返回更新，再啟用。明示 Android 送達可能受省電延後；Web 示範 App 內提醒，不說 APNs／FCM。裝置權限或送達未實測時只展示已驗證步驟。
 
-AI 政策頁顯示當前 provider／模型／接收方；拒絕後手動功能與受控教材仍可用。不在 Demo 中改 production provider、使用真實 secret、送審或操作 backup。部署示範只能描述已觀察結果：使用者說明既有 Coolify 曾成功部署，本輪重新部署／live health 尚待驗收。
+AI 政策頁顯示當前 provider／模型／接收方；拒絕後手動功能與受控教材仍可用。不在 Demo 中改 production provider、使用真實 secret、送審或操作 backup。部署示範只能描述已觀察結果；新環境 Railway 尚未部署。
 
 簡化部署示範：未設定 SMTP 時可示範成年合成帳號的免寄信註冊／登入、15–17 歲 App 內監護人聲明及訪客；不宣稱 Email 已驗證、寄信成功或監護人身分已驗證。未完成供應商說明時僅展示手動與固定教材，不宣稱真實AI成功。訪客資料結束後清除；本輪不示範或宣稱定期備份已設定。
 

@@ -6,12 +6,12 @@
 
 FutureMint AI 的前端是 `app/` 資料夾裡的 **Flutter Web** 程式。它不是 React、Vue 或 Expo 專案，因此：
 
-- 要安裝的是 **Flutter 3.41.x（Dart 3.11.x）**、Google Chrome、Git 與 VS Code。
+- 要安裝的是 **Flutter 3.47.x（Dart 3.13.x）**、Google Chrome、Git 與 VS Code。
 - **不需要安裝 Expo，也不需要安裝 Node.js、npm、Docker、PostgreSQL、Android Studio 或 Xcode**，就可以修改與預覽網頁前端。
-- 專案的後端確實使用 Node.js 22.x，但那是老師負責的 `backend/`；請勿為了本教學安裝或啟動它。若老師日後安排後端工作，才依老師指示安裝 Node.js 22.x，不要自行選擇其他版本。
+- 專案的後端使用 Node.js 26.x，但那是老師負責的 `backend/`；請勿為了本教學安裝或啟動它。若老師日後安排後端工作，才依老師指示安裝 Node.js 26.x，不要自行選擇其他版本。
 - 你不會也不應該取得 API key、資料庫密碼、部署帳號或 production `.env`。前端唯一可能使用的 `API_BASE_URL` 是公開的 API 位址，且必須由老師提供。
 
-本地預覽時，即使沒有後端，你仍可在登入畫面按 **「以訪客模式繼續」**。訪客模式的資料只存在這次網頁執行期間，重新整理就會清除；它適合檢查畫面、排版、文案與互動，不代表帳號登入或儲存功能已測試。
+本地預覽時，即使沒有後端，你仍可在登入畫面按 **「先以訪客試用」**。訪客模式的資料只存在這次網頁執行期間，重新整理就會清除；它適合檢查畫面、排版、文案與互動，不代表帳號登入或儲存功能已測試。
 
 ## 目錄
 
@@ -86,7 +86,7 @@ FutureMint AI 的前端是 `app/` 資料夾裡的 **Flutter Web** 程式。它�
    dart --version
    ```
 
-   `flutter --version` 應顯示 Flutter `3.41.x`，`dart --version` 應顯示 Dart `3.11.x`。`flutter doctor` 對 Chrome／VS Code 顯示可用即可；Android 或 Xcode 的黃色警告不影響本教學的 Web 前端工作。
+   `flutter --version` 應顯示 Flutter `3.47.x`，`dart --version` 應顯示 Dart `3.13.x`。`flutter doctor` 對 Chrome／VS Code 顯示可用即可；Android 或 Xcode 的黃色警告不影響本教學的 Web 前端工作。
 
 > 若 VS Code 沒有提供 SDK 下載按鈕，請依 [Flutter 官方 VS Code 安裝說明](https://docs.flutter.dev/install/with-vs-code) 下載 Flutter SDK，再回 VS Code 按 `⇧⌘P`，選擇 `Flutter: Change SDK` 指向下載後的 Flutter 資料夾。
 
@@ -144,7 +144,7 @@ FutureMint AI 的前端是 `app/` 資料夾裡的 **Flutter Web** 程式。它�
    dart --version
    ```
 
-   Flutter 應是 `3.41.x`，Dart 應是 `3.11.x`。本教學只跑 Chrome 網頁版；Android Studio、Visual Studio 或 Android SDK 的提示不是阻礙，可先忽略。
+   Flutter 應是 `3.47.x`，Dart 應是 `3.13.x`。本教學只跑 Chrome 網頁版；Android Studio、Visual Studio 或 Android SDK 的提示不是阻礙，可先忽略。
 
 > 若 VS Code 沒有 SDK 下載選項，請依 [Flutter 官方 VS Code 安裝說明](https://docs.flutter.dev/install/with-vs-code) 安裝 Flutter SDK；回到 VS Code 按 `Ctrl+Shift+P`，選擇 `Flutter: Change SDK`，指定 Flutter 資料夾。
 
@@ -247,7 +247,7 @@ flutter devices
 flutter run -d chrome --web-port=4173
 ```
 
-Flutter 會開啟 Chrome，並在終端機保持執行。預設 API 位址是本機 `http://localhost:3000/api/`；學生不啟動後端時登入與帳號資料功能預期會連不上。請在首頁按 **「以訪客模式繼續」**，即可檢查大多數前端畫面；投資練習場會明確使用內建教育快照作為網路失敗的降級資料。
+Flutter 會開啟 Chrome，並在終端機保持執行。預設 API 位址是本機 `http://localhost:3000/api/`；學生不啟動後端時登入與帳號資料功能預期會連不上。請在首頁按 **「先以訪客試用」**，即可檢查大多數前端畫面；投資練習場會明確使用內建教育快照作為網路失敗的降級資料。
 
 不要關閉這個終端機，否則預覽會停止。結束時在該終端機按 `q`。
 
@@ -604,7 +604,7 @@ flutter run -d chrome --web-port=4174
 
 ### 登入、註冊或保存資料失敗
 
-學生沒有啟動後端時，這是預期行為。回登入頁按 **「以訪客模式繼續」** 做 UI 驗證。若老師提供測試 API，確認 `API_BASE_URL` 是老師給的完整公開值且以 `/api/` 結尾；不要嘗試下載 Docker、建立資料庫或尋找秘密。
+學生沒有啟動後端時，這是預期行為。回登入頁按 **「先以訪客試用」** 做 UI 驗證。若老師提供測試 API，確認 `API_BASE_URL` 是老師給的完整公開值且以 `/api/` 結尾；不要嘗試下載 Docker、建立資料庫或尋找秘密。
 
 ### 修改後 Chrome 畫面沒有變
 
@@ -659,7 +659,7 @@ git diff
    flutter run -d chrome --web-port=4173
    ```
 
-5. 在 Chrome 按「以訪客模式繼續」，確認起始畫面正常，再開始做被分配的任務。
+5. 在 Chrome 按「先以訪客試用」，確認起始畫面正常，再開始做被分配的任務。
 
 ### 每日開工：繼續自己的既有 PR
 

@@ -1,5 +1,7 @@
 # 競賽與展示準備
 
+> 2026-12-28：專案已進入正式產品階段。系統 AI 改為 OpenAI，新正式環境為 Railway（尚未部署）。本文件保留競賽歷史；若再次展示，以下操作以現行版本為準。
+
 2026-10-03 首次 App Store 上架準備為正式產品工作，不新增競賽成效主張。公開 API／雙語政策頁及合成審查帳號已核對；帳號持有人已完成 Apple 協議，App record 已建立並儲存繁中資料、審查登入資料及臺灣供應設定；簽章與 build、正式新版後端及商店問卷仍未完成，尚未上架。詳見[測試與證據](testing-and-evidence.md#app-內監護人確認與上架準備2026-10-03)。
 
 ## 比賽定位與基礎設施變更
@@ -7,7 +9,7 @@
 - 賽事：第六屆中學生黑客松（2026）
 - 主題：生活化人工智慧加值雲端應用
 - 官方網站：[2026 中學生黑客松](https://sites.google.com/view/hsh2026/)
-- 主辦方 Azure 系統已關閉；團隊改用自己的 VPS／Coolify、PostgreSQL 與量界智算。
+- 主辦方 Azure 系統已關閉；競賽期間改用自己的 VPS／Coolify、PostgreSQL 與量界智算，2026-12-28 起改為 Railway 與 OpenAI。
 
 截至 2026-07-16，公開競賽資訊仍把「Azure 概念驗證」列為 25%，也未見接受 Coolify／量界替代的公告。團隊必須在繳交前向主辦方取得書面確認：Azure 關閉後是否接受其他雲端／自架 PoC、評分項目是否調整。這是參賽資格與得分的 P0 外部關卡；簡報應如實揭露替代原因，不可把 Coolify 或量界稱為 Azure。
 
@@ -24,7 +26,7 @@
 ## Demo 主線
 
 1. 中學生收到零用錢，卻沒有先分配目標。
-2. 輸入一筆小額消費，量界 AI 拆成可修改結構化草稿。
+2. 輸入一筆小額消費，AI 拆成可修改結構化草稿。
 3. 使用者確認需要／想要建議後才寫 PostgreSQL；確定性規則更新預算與分析。
 4. 從近期模式帶出一則訂閱檢查，而非把提醒說成浪費判決。
 5. 所選 AI 依最小摘要選受控教材主題與順序；正文不是任意生成，微課按需使用，schema 與限制由 API 驗證。
@@ -33,29 +35,29 @@
 
 ## PoC 最小證據
 
-- Deterministic provider：30 筆全合成繁中 fixture、schema 與欄位回歸；不可當成量界準確率。
-- 量界 provider：同一組或代表性合成案例的成功率、人工修正率、平均／P95 latency、429／timeout 與 invalid-output 統計。
+- Deterministic provider：30 筆全合成繁中 fixture、schema 與欄位回歸；不可當成真實模型準確率。
+- 真實 AI：同一組或代表性合成案例的成功率、人工修正率、平均／P95 latency、429／timeout 與 invalid-output 統計。
 - Database：register → save → API restart／redeploy → login → read，證明使用 PostgreSQL 而非 memory。
 - Market lab：TWSE source／日期／fallback 可見，虛擬訂單的 cash／holding／idempotency tests 通過，登入訂單重啟後仍存在。
 - Deployment：兩個 Application health checks、private database、GitHub `main` auto deploy、rollback 與 backup／restore。
 - Security：UI／log／簡報不顯示 email、password、token、key、database URL、prompt 或完整財務原文。
-- Privacy controls：量界 AI 資料說明、明確啟用／撤回、provider 前後端雙層攔截與帳號刪除有自動化測試；production 供應商條款與 backup retention 另列未驗證。
-- 所有數字標示「本機實測」、「Coolify 實測」或「目標」，不混用。
+- Privacy controls：AI 資料說明、明確啟用／撤回、provider 前後端雙層攔截與帳號刪除有自動化測試；production 供應商條款與 backup retention 另列未驗證。
+- 所有數字標示「本機實測」、「正式環境實測」或「目標」，不混用。
 
 ## Demo 備援
 
-- 正常：合成測試帳號登入 Coolify Web，API 使用 PostgreSQL + 量界。
-- 第一層：量界失敗時顯示真實安全錯誤；可另開明確標示的 deterministic demo，不冒充同一次 AI 成功。
+- 正常：合成測試帳號登入正式 App 或測試 Web，API 使用 PostgreSQL + OpenAI。
+- 第一層：AI 失敗時顯示真實安全錯誤；可另開明確標示的 deterministic demo，不冒充同一次 AI 成功。
 - 第二層：完全無網路時用 Flutter 訪客模式；說明資料不保存、不與帳號同步。
 - 第三層：最後一個成功 Web build／預錄影片與測試報告。
-- 不在台上打開會顯示 GitHub private URL、Coolify secret、database credential 或量界 key 的頁面。
+- 不在台上打開會顯示 GitHub private URL、平台 secret、database credential 或 AI 金鑰 的頁面。
 
 ## 提交前清單
 
 - [ ] 主辦方已書面確認替代 Azure 的評分與提交方式。
-- [ ] 正式 iPhone 的 Coolify API／PostgreSQL、API domain、TLS、health 正常；Web 僅在選用展示時另驗收。
+- [ ] 正式 API／PostgreSQL、API domain、TLS、health 正常；Web 僅在選用展示時另驗收。
 - [ ] GitHub App 只授權單一 private repository，`main` Auto Deploy 經實際 push 驗證。
-- [ ] 量界 model／quota／資料條款確認，合成案例實測完成。
+- [ ] OpenAI 模型權限、費用上限與資料說明確認，合成案例實測完成。
 - [ ] PostgreSQL 不公開；backup 與隔離 restore 實測完成。
 - [ ] Register／profile／capture／save／restart／login／read 主線通過。
 - [ ] Synthetic account 的 AI 同意／撤回與帳號刪除在 production API 做端對端驗收，並確認備份保留說明一致。
@@ -63,7 +65,7 @@
 - [ ] 每位成員完成至少三輪計時演練，Demo 帳號、網路、充電、轉接器與錄影備援就緒。
 - [ ] Repository 與 bundle 完成 secret／個資／合約掃描。
 
-操作台詞見 [Demo 腳本](demo-script.md)，部署見 [Coolify 部署說明](deployment.md)，實測見 [測試與證據](testing-and-evidence.md)。
+操作台詞見 [Demo 腳本](demo-script.md)，部署見 [部署說明](deployment.md)，實測見 [測試與證據](testing-and-evidence.md)。
 
 ## 產品化後的主張界線
 
