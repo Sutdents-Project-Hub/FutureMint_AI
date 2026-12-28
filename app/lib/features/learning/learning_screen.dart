@@ -9,6 +9,7 @@ import '../../shared/app_page.dart';
 import '../../shared/status_notices.dart';
 import '../../state/app_controller.dart';
 import 'coach_chat_card.dart';
+import '../../shared/text_wrap.dart';
 
 class LearningScreen extends StatefulWidget {
   const LearningScreen({super.key});
@@ -291,18 +292,20 @@ class _TodayLessonCardState extends State<_TodayLessonCard> {
             ),
             const SizedBox(height: FutureMintTokens.space3),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '${_step + 1} / 4 · ${_stepNames[_step]}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: FutureMintTokens.brandInk(context),
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Expanded(
+                  child: Text(
+                    '${_step + 1} / 4 · ${_stepNames[_step]}',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: FutureMintTokens.brandInk(context),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-                TextButton(
+                InlineLink(
                   onPressed: () => setState(() => _started = false),
-                  child: const Text('收起'),
+                  label: '收起',
+                  atEnd: true,
                 ),
               ],
             ),
@@ -425,11 +428,11 @@ class _TodayLessonCardState extends State<_TodayLessonCard> {
             const SizedBox(height: FutureMintTokens.space2),
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
+              child: InlineLink(
                 onPressed: widget.controller.busy
                     ? null
                     : () => setState(() => _step = 1),
-                child: const Text('上一步'),
+                label: '上一步',
               ),
             ),
           ],
@@ -566,34 +569,35 @@ class _LearningPlanCard extends StatelessWidget {
     final currentIndex = modules.indexWhere((module) => !_isCompleted(module));
     final sourceText = plan == null
         ? '精選路線'
-        : (plan!.source.isAi ? 'AI 選題' : '離線規劃');
+        : (plan!.source.isAi ? 'AI 依你的紀錄安排' : '內建路線');
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final showMascot = !FutureMintTokens.largeText(context);
         final compact = constraints.maxWidth < 620;
-        final mascotWidth = compact ? 104.0 : 128.0;
-        final mascotHeight = mascotWidth * _LearningPlanMascot.aspectRatio;
-        final ledgeTop = mascotHeight * _LearningPlanMascot.ledgeFraction;
+        final mascotWidth = compact ? 120.0 : 144.0;
 
         final card = SoftCard(
           key: const Key('learning-plan-card'),
           borderWidth: 1,
+          // The character's hands hang about 10dp into the card; the heading
+          // row starts below them.
           padding: showMascot
               ? cardPadding.copyWith(
-                  top: mascotHeight - ledgeTop + cardPadding.top,
+                  top: cardPadding.top + FutureMintTokens.space2,
                 )
               : cardPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: FutureMintTokens.space3,
                 children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text('學習路線', style: theme.textTheme.titleLarge),
-                    ),
+                  Semantics(
+                    header: true,
+                    child: Text('學習路線', style: theme.textTheme.titleLarge),
                   ),
                   Text(
                     sourceText,
@@ -624,20 +628,10 @@ class _LearningPlanCard extends StatelessWidget {
           ),
         );
 
-        if (!showMascot) return card;
-
-        return Stack(
-          children: [
-            Padding(
-              padding: EdgeInsets.only(top: ledgeTop),
-              child: card,
-            ),
-            Positioned(
-              top: 0,
-              right: cardPadding.right,
-              child: _LearningPlanMascot(width: mascotWidth),
-            ),
-          ],
+        return PeekingArt.learning(
+          width: mascotWidth,
+          show: showMascot,
+          child: card,
         );
       },
     );
@@ -661,6 +655,8 @@ class _LearningStepRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = FutureMintTokens.isDark(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final accent = FutureMintTokens.brandInk(context);
     final bgColor = completed
         ? FutureMintTokens.positiveInk(context)
         : current
@@ -691,7 +687,7 @@ class _LearningStepRow extends StatelessWidget {
                 : Text(
                     '${index + 1}',
                     style: const TextStyle(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -702,15 +698,62 @@ class _LearningStepRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(module.title, style: theme.textTheme.titleMedium),
-              const SizedBox(height: FutureMintTokens.space1),
-              Text(module.reason, style: theme.textTheme.bodySmall),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      module.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: current ? accent : null,
+                      ),
+                    ),
+                  ),
+                  // Said in words too, not by colour alone. The number's own
+                  // label already reads it out.
+                  if (current && !completed)
+                    ExcludeSemantics(
+                      child: Text(
+                        '進行中',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: FutureMintTokens.space1),
               Text(
-                '下一步：${module.nextAction}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
+                noOrphan(module.reason),
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
+              const SizedBox(height: FutureMintTokens.space2),
+              Semantics(
+                label: '下一步：${module.nextAction}',
+                excludeSemantics: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: current ? accent : muted,
+                      ),
+                    ),
+                    const SizedBox(width: FutureMintTokens.space1 + 2),
+                    Expanded(
+                      child: Text(
+                        noOrphan(module.nextAction),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: current ? accent : muted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -719,29 +762,4 @@ class _LearningStepRow extends StatelessWidget {
       ],
     );
   }
-}
-
-class _LearningPlanMascot extends StatelessWidget {
-  const _LearningPlanMascot({required this.width});
-
-  final double width;
-
-  // The cropped asset is 588x372 (1176x744 / 2); its horizontal body ledge is
-  // at y=321 (642 / 744). Scale strictly with the artwork dimensions.
-  static const aspectRatio = 744 / 1176;
-  static const ledgeFraction = 642 / 744;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    key: const Key('learning-plan-mascot'),
-    width: width,
-    height: width * aspectRatio,
-    child: IgnorePointer(
-      child: Image.asset(
-        'assets/images/mascot_peek_purple_level.webp',
-        fit: BoxFit.contain,
-        excludeFromSemantics: true,
-      ),
-    ),
-  );
 }

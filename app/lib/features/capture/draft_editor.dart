@@ -25,6 +25,7 @@ class DraftEditor extends StatefulWidget {
     this.editing = false,
     this.showSubmitButton = true,
     this.unconfirmed = false,
+    this.framed = true,
   });
 
   final CaptureDraft draft;
@@ -39,6 +40,10 @@ class DraftEditor extends StatefulWidget {
   /// The last save got no usable answer. The content is locked, because only
   /// an identical request is safe to repeat.
   final bool unconfirmed;
+
+  /// Draws the editor on its own card. A sheet or dialog that already is a
+  /// surface passes false so the content is not framed twice.
+  final bool framed;
 
   @override
   State<DraftEditor> createState() => DraftEditorState();
@@ -238,7 +243,8 @@ class DraftEditorState extends State<DraftEditor> {
           : isAi
           ? 'AI 已整理草稿，尚未保存'
           : '已整理草稿，尚未保存',
-      child: SectionCard(
+      child: _EditorSurface(
+        framed: widget.framed,
         title: widget.editing ? '編輯交易' : '確認草稿',
         trailing: widget.editing
             ? null
@@ -274,7 +280,7 @@ class DraftEditorState extends State<DraftEditor> {
               enabled: !busy,
               keyboardType: TextInputType.number,
               style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
               decoration: InputDecoration(
@@ -300,7 +306,7 @@ class DraftEditorState extends State<DraftEditor> {
                   ? null
                   : (_) => setState(() => amountError = null),
             ),
-            const SizedBox(height: FutureMintTokens.space3),
+            const SizedBox(height: FutureMintTokens.space4),
             _ChoiceGroup<MoneyEventType>(
               label: '交易類型',
               value: eventType,
@@ -311,7 +317,7 @@ class DraftEditorState extends State<DraftEditor> {
               ],
               onChanged: _setType,
             ),
-            const SizedBox(height: FutureMintTokens.space4),
+            const SizedBox(height: FutureMintTokens.space5),
             _Label('分類', theme),
             Wrap(
               spacing: FutureMintTokens.space2,
@@ -334,7 +340,7 @@ class DraftEditorState extends State<DraftEditor> {
                   ),
               ],
             ),
-            const SizedBox(height: FutureMintTokens.space3),
+            const SizedBox(height: FutureMintTokens.space5),
             const Divider(),
             _FieldRow(
               key: const Key('draft-date'),
@@ -401,7 +407,7 @@ class DraftEditorState extends State<DraftEditor> {
             ],
             if (showIntent) ...[
               const Divider(),
-              const SizedBox(height: FutureMintTokens.space3),
+              const SizedBox(height: FutureMintTokens.space5),
               _ChoiceGroup<SpendingIntent>(
                 label: isAi ? 'AI 需要／想要建議' : '需要／想要分類',
                 hint:
@@ -416,7 +422,7 @@ class DraftEditorState extends State<DraftEditor> {
                 ],
                 onChanged: (value) => setState(() => spendingIntent = value),
               ),
-              const SizedBox(height: FutureMintTokens.space2),
+              const SizedBox(height: FutureMintTokens.space3),
               const Divider(),
               InkWell(
                 key: const Key('draft-more-toggle'),
@@ -446,7 +452,7 @@ class DraftEditorState extends State<DraftEditor> {
                   key: const Key('split-toggle'),
                   contentPadding: EdgeInsets.zero,
                   title: const Text('這筆需要分帳'),
-                  subtitle: const Text('系統會以確定性算式重算你的負擔'),
+                  subtitle: const Text('自動算出你要付多少'),
                   value: splitEnabled,
                   onChanged: busy
                       ? null
@@ -571,6 +577,37 @@ String _missingFieldLabel(String field) => switch (field) {
   'split' => '分帳',
   _ => '其他內容',
 };
+
+/// The editor's outer surface: its own card, or none when the editor already
+/// sits on a sheet.
+class _EditorSurface extends StatelessWidget {
+  const _EditorSurface({
+    required this.framed,
+    required this.title,
+    required this.child,
+    this.trailing,
+  });
+
+  final bool framed;
+  final String title;
+  final Widget? trailing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (framed) {
+      return SectionCard(title: title, trailing: trailing, child: child);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(title: title, trailing: trailing),
+        const SizedBox(height: FutureMintTokens.space3),
+        child,
+      ],
+    );
+  }
+}
 
 class _Label extends StatelessWidget {
   const _Label(this.text, this.theme);

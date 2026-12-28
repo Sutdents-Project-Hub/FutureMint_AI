@@ -186,7 +186,7 @@ void main() {
 
     expect(find.textContaining('FutureSeed 是教育模擬'), findsOneWidget);
     expect(find.textContaining('請只記錄自己的預算與消費'), findsOneWidget);
-    expect(find.textContaining('交易明細、原始輸入'), findsOneWidget);
+    expect(find.text('只分享摘要，不分享明細'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

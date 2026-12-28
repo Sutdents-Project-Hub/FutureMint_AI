@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/app/future_mint_app.dart';
@@ -80,6 +82,29 @@ class LongHistoryRepository extends GuestRepository {
       throw const FormatException('合成測試：離線');
     }
     return super.listMoneyEventPage(cursor: cursor, type: type);
+  }
+}
+
+/// Holds the delete until the test lets it finish.
+class SlowDeleteRepository extends GuestRepository {
+  SlowDeleteRepository(this.profile, this.records) : super.transient();
+  final UserProfile profile;
+  List<MoneyEvent> records;
+  final gate = Completer<void>();
+
+  @override
+  Future<UserProfile> getProfile() async => profile;
+
+  @override
+  Future<List<MoneyEvent>> listMoneyEvents() async => records;
+
+  @override
+  Future<void> deleteMoneyEvent(String eventId) async {
+    await gate.future;
+    records = [
+      for (final event in records)
+        if (event.id != eventId) event,
+    ];
   }
 }
 
@@ -269,45 +294,43 @@ void main() {
     expect(sheet.top, greaterThan(400));
   });
 
-  testWidgets('the row menu edits and deletes after confirmation', (
+  testWidgets('a row has no menu; the editor deletes after confirmation', (
     tester,
   ) async {
     final controller = await createController();
     await openRecords(tester, controller);
 
-    await tester.tap(find.byTooltip('交易操作：遊戲點數'));
-    await tester.pumpAndSettle();
-    expect(find.text('編輯'), findsOneWidget);
-    expect(find.text('刪除'), findsOneWidget);
-    await tester.tap(find.text('編輯'));
+    expect(find.byTooltip('交易操作：遊戲點數'), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is PopupMenuButton), findsNothing);
+
+    await tester.tap(find.text('遊戲點數'));
     await tester.pumpAndSettle();
     expect(find.text('編輯交易'), findsOneWidget);
-    Navigator.of(tester.element(find.text('編輯交易'))).pop();
-    await tester.pumpAndSettle();
-    expect(find.text('編輯交易'), findsNothing);
+    final del = find.byKey(const Key('record-delete'));
+    await tester.ensureVisible(del);
+    expect(find.text('刪除這筆紀錄'), findsOneWidget);
 
     final before = controller.events.length;
-    await tester.tap(find.byTooltip('交易操作：遊戲點數'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('刪除'));
+    await tester.tap(del);
     await tester.pumpAndSettle();
     expect(find.text('刪除這筆紀錄？'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(controller.events.length, before);
+    expect(find.text('編輯交易'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('交易操作：遊戲點數'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('刪除'));
+    await tester.ensureVisible(del);
+    await tester.tap(del);
     await tester.pumpAndSettle();
     await tester.tap(find.text('確認刪除'));
     await tester.pumpAndSettle();
     expect(controller.events.length, before - 1);
+    expect(find.text('編輯交易'), findsNothing);
     expect(find.text('遊戲點數'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('read-only mode keeps view and delete but not edit', (
+  testWidgets('read-only mode cannot edit but still offers delete', (
     tester,
   ) async {
     final controller = await createController(canWrite: false);
@@ -317,11 +340,115 @@ void main() {
     await tester.tap(find.text('珍奶'));
     await tester.pumpAndSettle();
     expect(find.text('編輯交易'), findsNothing);
+    expect(find.byKey(const Key('record-save')), findsNothing);
+    expect(find.byKey(const Key('record-delete')), findsOneWidget);
 
-    await tester.tap(find.byTooltip('交易操作：珍奶'));
+    final before = controller.events.length;
+    await tester.tap(find.byKey(const Key('record-delete')));
     await tester.pumpAndSettle();
-    expect(find.text('編輯'), findsNothing);
-    expect(find.text('刪除'), findsOneWidget);
+    await tester.tap(find.text('確認刪除'));
+    await tester.pumpAndSettle();
+    expect(controller.events.length, before - 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final canWrite in [true, false]) {
+    testWidgets(
+      'tapping outside mid-delete leaves no sheet for a deleted record '
+      '(canWrite: $canWrite)',
+      (tester) async {
+        final base = await createController();
+        final repository = SlowDeleteRepository(base.profile!, base.events);
+        final controller = AppController(
+          repository: repository,
+          mode: AppMode.guest,
+          canWrite: canWrite,
+        );
+        await controller.initialize();
+        await openRecords(tester, controller);
+        final before = controller.events.length;
+
+        await tester.tap(find.text('珍奶'));
+        await tester.pumpAndSettle();
+        final del = find.byKey(const Key('record-delete'));
+        await tester.ensureVisible(del);
+        await tester.tap(del);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('確認刪除'));
+        await tester.pump();
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('正在刪除…'), findsOneWidget);
+
+        repository.gate.complete();
+        await tester.pumpAndSettle();
+        expect(controller.events, hasLength(before - 1));
+        expect(find.text('刪除這筆紀錄？'), findsNothing);
+        expect(del, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('delete waits while something else is being saved', (
+    tester,
+  ) async {
+    final controller = await createController();
+    await openRecords(tester, controller);
+    await tester.tap(find.text('珍奶'));
+    await tester.pumpAndSettle();
+    final del = find.byKey(const Key('record-delete'));
+    await tester.ensureVisible(del);
+    await tester.tap(del);
+    await tester.pumpAndSettle();
+    final confirm = find.ancestor(
+      of: find.text('確認刪除'),
+      matching: find.byWidgetPredicate((w) => w is FilledButton),
+    );
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+
+    controller.busy = true;
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    controller.notifyListeners();
+    await tester.pump();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+  });
+
+  testWidgets('the read-only sheet fits 320 wide at 200% text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final controller = await createController(canWrite: false);
+    controller.events = [
+      MoneyEvent(
+        id: 'big',
+        userId: 'u',
+        type: MoneyEventType.expense,
+        amountMinor: 100000000,
+        currency: 'TWD',
+        category: MoneyCategory.food,
+        merchant: '名字很長很長的合成測試店家',
+        occurredAt: DateTime.now(),
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    ];
+    await openRecords(tester, controller, size: const Size(320, 568));
+    final row = find.text('名字很長很長的合成測試店家');
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final del = find.byKey(const Key('record-delete'));
+    await tester.ensureVisible(del);
+    await tester.pumpAndSettle();
+    await tester.tap(del);
+    await tester.pumpAndSettle();
+    expect(find.text('刪除這筆紀錄？'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -344,6 +471,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('load-more-records')),
       200,
+      scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('載入更多紀錄'), findsOneWidget);
     expect(tester.takeException(), isNull);

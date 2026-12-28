@@ -23,7 +23,7 @@ class AsyncPanel extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
+            const CircularProgressIndicator(semanticsLabel: '正在整理資料'),
             const SizedBox(height: 16),
             Text('正在整理你的資料…', style: Theme.of(context).textTheme.bodySmall),
           ],
@@ -35,7 +35,7 @@ class AsyncPanel extends StatelessWidget {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: EmptyState(
-            image: 'assets/images/mascot_history_green.webp',
+            image: 'assets/images/crew_offline.webp',
             title: '暫時連不上服務',
             message: errorMessage,
             actionLabel: onRetry == null ? null : '再試一次',

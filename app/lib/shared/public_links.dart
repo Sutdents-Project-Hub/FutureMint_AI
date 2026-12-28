@@ -44,6 +44,36 @@ class PrivacySupportLinks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final config = ReleaseConfig.current;
+    if (centered) {
+      final style = TextButton.styleFrom(
+        textStyle: Theme.of(context).textTheme.bodySmall,
+        foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      );
+      return Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          TextButton(
+            style: style,
+            onPressed: () => openPublicLink(
+              context,
+              config.privacyPolicyUri,
+              label: '隱私權政策',
+            ),
+            child: const Text('隱私權政策'),
+          ),
+          if (MediaQuery.textScalerOf(context).scale(16) < 20.8)
+            const SizedBox(height: 16, child: VerticalDivider(width: 1)),
+          TextButton(
+            style: style,
+            onPressed: () =>
+                openPublicLink(context, config.supportUri, label: '支援頁面'),
+            child: const Text('聯絡支援'),
+          ),
+        ],
+      );
+    }
     final children = [
       InlineLink(
         onPressed: () =>
@@ -59,7 +89,7 @@ class PrivacySupportLinks extends StatelessWidget {
       ),
     ];
     return Wrap(
-      alignment: centered ? WrapAlignment.center : WrapAlignment.start,
+      alignment: WrapAlignment.start,
       spacing: FutureMintTokens.space6,
       children: children,
     );

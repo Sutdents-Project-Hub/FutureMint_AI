@@ -8,6 +8,7 @@ import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
 import '../../shared/app_page.dart';
 import '../../shared/async_panel.dart';
+import '../../shared/date_text.dart';
 import '../../shared/money_text.dart';
 import '../../shared/status_notices.dart';
 import '../../state/app_controller.dart';
@@ -264,7 +265,7 @@ class _PortfolioHero extends StatelessWidget {
               style: theme.textTheme.displaySmall?.copyWith(fontSize: 36),
             ),
           ),
-          const SizedBox(height: FutureMintTokens.space1),
+          const SizedBox(height: FutureMintTokens.space2),
           Semantics(
             label:
                 '虛擬損益 ${gain == 0
@@ -295,7 +296,7 @@ class _PortfolioHero extends StatelessWidget {
             ),
           ),
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: FutureMintTokens.space2),
+            padding: EdgeInsets.symmetric(vertical: FutureMintTokens.space3),
             child: Divider(),
           ),
           Row(
@@ -334,14 +335,14 @@ class _AlignedBalanceColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, maxLines: 1, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 2),
+        const SizedBox(height: FutureMintTokens.space1),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: MoneyText(
             amountMinor,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -388,7 +389,7 @@ class _MarketSourceLine extends StatelessWidget {
     final theme = Theme.of(context);
     final asOf = market.quotes.isEmpty
         ? '無資料日'
-        : market.quotes.first.asOf.toIso8601String().split('T').first;
+        : formatDay(market.quotes.first.asOf);
     final statusTag =
         market.isFallback ||
             market.source == MarketQuoteSource.educationalSnapshot
@@ -400,12 +401,10 @@ class _MarketSourceLine extends StatelessWidget {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.only(left: FutureMintTokens.space4),
+            // One plain sentence: which day the prices are from and that they
+            // are not live. The source name is in the licence dialog.
             child: Text(
-              // Enlarged text keeps the date and status whole; the source name
-              // is in the licence dialog beside it.
-              FutureMintTokens.largeText(context)
-                  ? '$asOf · $statusTag'
-                  : '$asOf · $statusTag\n${market.sourceLabel}',
+              '行情日期 $asOf，$statusTag',
               style: theme.textTheme.bodySmall,
             ),
           ),
@@ -508,7 +507,7 @@ class _QuoteRow extends StatelessWidget {
                           Text(
                             _formatSharePrice(quote.price),
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -559,7 +558,7 @@ class _QuoteRow extends StatelessWidget {
                           Text(
                             _formatSharePrice(quote.price),
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -829,6 +828,9 @@ class _OrderBottomSheetState extends State<_OrderBottomSheet> {
                       tooltip: '減少一股',
                       style: IconButton.styleFrom(
                         minimumSize: const Size(48, 48),
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                       ),
                       onPressed: controller.busy
                           ? null
@@ -859,6 +861,9 @@ class _OrderBottomSheetState extends State<_OrderBottomSheet> {
                       tooltip: '增加一股',
                       style: IconButton.styleFrom(
                         minimumSize: const Size(48, 48),
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                       ),
                       onPressed: controller.busy
                           ? null
@@ -942,7 +947,7 @@ class _SheetFigureRow extends StatelessWidget {
         MoneyText(
           amountMinor,
           style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             color: highlightDanger
                 ? FutureMintTokens.dangerInk(context)
                 : theme.colorScheme.onSurface,
@@ -974,7 +979,7 @@ class _HoldingsSection extends StatelessWidget {
             ),
       child: lab.holdings.isEmpty
           ? Text(
-              '還沒有虛擬持股，點選上方任一行情即可練習下單。',
+              '還沒有持股，點上方行情就能練習下單。',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1104,7 +1109,7 @@ class _OrderHistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isBuy = order.side == InvestmentOrderSide.buy;
-    final asOf = order.quoteAsOf.toIso8601String().split('T').first;
+    final asOf = formatDay(order.quoteAsOf);
 
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -1131,7 +1136,7 @@ class _OrderHistoryRow extends StatelessWidget {
           isBuy ? -order.totalMinor : order.totalMinor,
           showPlus: true,
           style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],
@@ -1170,7 +1175,7 @@ class _PracticeDiceSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '抽一張市場突發情境卡，練習遇到漲跌時怎麼思考。',
+                  '抽一張情境卡，練習面對漲跌時怎麼想。',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),

@@ -175,6 +175,48 @@ class _FutureSeedScreenState extends State<FutureSeedScreen> {
   }
 }
 
+/// `每月存 NT$ 500，5 年後`. When it does not fit on one line it breaks after
+/// the comma, so a narrow card never strands `年後` on a line of its own.
+class _SavingHeadline extends StatelessWidget {
+  const _SavingHeadline({
+    required this.monthly,
+    required this.years,
+    required this.style,
+  });
+
+  final String monthly;
+  final int years;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final text = '每月存 $monthly，$years 年後';
+      double widthOf(String value) {
+        final painter = TextPainter(
+          text: TextSpan(text: value, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final plain = Text(text, style: style);
+      if (widthOf(text) <= constraints.maxWidth) return plain;
+      // Too long for one line: hold the line to the width of the first half so
+      // the break falls right after the comma.
+      final firstHalf = widthOf(text.substring(0, text.indexOf('，') + 1));
+      if (firstHalf >= constraints.maxWidth) return plain;
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SizedBox(width: firstHalf.ceilToDouble() + 1, child: plain),
+      );
+    },
+  );
+}
+
 class _MainSimulationCard extends StatelessWidget {
   const _MainSimulationCard({
     required this.simulation,
@@ -209,8 +251,9 @@ class _MainSimulationCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '每月存 ${formatTwd(previewMonthly)}，$previewYears 年後',
+                  _SavingHeadline(
+                    monthly: formatTwd(previewMonthly),
+                    years: previewYears,
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: FutureMintTokens.space2),
@@ -226,7 +269,7 @@ class _MainSimulationCard extends StatelessWidget {
             if (!largeText) ...[
               const SizedBox(width: FutureMintTokens.space3),
               Image.asset(
-                'assets/images/mascot_future_teal.webp',
+                'assets/images/crew_grow.webp',
                 width: 76,
                 height: 76,
                 fit: BoxFit.contain,
@@ -260,8 +303,9 @@ class _MainSimulationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '每月存 ${formatTwd(current.monthlyContributionMinor)}，${current.years} 年後',
+          _SavingHeadline(
+            monthly: formatTwd(current.monthlyContributionMinor),
+            years: current.years,
             style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -280,10 +324,20 @@ class _MainSimulationCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: FutureMintTokens.space1),
-          Text(
-            '${selected.title} · 假設年化 ${selected.assumedAnnualRatePercent}% · ${selected.riskLabel}'
-            '${current.initialAmountMinor > 0 ? '（含已存 ${formatTwd(current.initialAmountMinor)}）' : ''}',
-            style: theme.textTheme.bodySmall,
+          // Each piece stays whole: an amount is never split across lines.
+          Wrap(
+            spacing: FutureMintTokens.space3,
+            runSpacing: FutureMintTokens.space1,
+            children: [
+              for (final piece in [
+                selected.title,
+                '假設年化 ${selected.assumedAnnualRatePercent}%',
+                selected.riskLabel,
+                if (current.initialAmountMinor > 0)
+                  '含已存 ${formatTwd(current.initialAmountMinor)}',
+              ])
+                Text(piece, style: theme.textTheme.bodySmall),
+            ],
           ),
           const SizedBox(height: FutureMintTokens.space4),
           Wrap(
@@ -410,7 +464,7 @@ class _SummaryMetric extends StatelessWidget {
           value,
           style: theme.textTheme.titleMedium?.copyWith(
             color: valueColor,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
@@ -448,22 +502,11 @@ class _YearInspectionBar extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '第 $year 年 · ${formatTwd(balanceMinor)}',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  Text(
-                    '本金 ${formatTwd(principalMinor)} · 成長 ${formatTwd(growthMinor, showPlus: true)}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
+              child: Text(
+                '第 $year 年 · ${formatTwd(balanceMinor)}',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
             IconButton(
@@ -476,6 +519,21 @@ class _YearInspectionBar extends StatelessWidget {
               onPressed: year < maxYears ? () => onYearChanged(year + 1) : null,
               icon: const Icon(Icons.chevron_right_rounded),
             ),
+          ],
+        ),
+        Wrap(
+          spacing: FutureMintTokens.space3,
+          children: [
+            for (final piece in [
+              '本金 ${formatTwd(principalMinor)}',
+              '成長 ${formatTwd(growthMinor, showPlus: true)}',
+            ])
+              Text(
+                piece,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
           ],
         ),
         if (eventLabel != null)
@@ -662,7 +720,7 @@ class _SliderField extends StatelessWidget {
                       textAlign: TextAlign.right,
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: FutureMintTokens.brandInk(context),
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),

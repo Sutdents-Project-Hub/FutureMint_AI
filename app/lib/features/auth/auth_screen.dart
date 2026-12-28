@@ -63,6 +63,8 @@ class _AuthScreenState extends State<AuthScreen> {
     final session = context.watch<SessionController>();
     final theme = Theme.of(context);
     return AuthPage(
+      welcome: !_registering,
+      footer: const PrivacySupportLinks(centered: true),
       children: [
         SoftCard(
           borderWidth: 1,
@@ -72,11 +74,17 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    _registering ? '建立你的帳號' : '登入 FutureMint',
-                    style: theme.textTheme.titleLarge,
+                  // Room for the hands that reach over the card.
+                  if (!_registering)
+                    const SizedBox(height: FutureMintTokens.space2),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      _registering ? '建立你的帳號' : '登入',
+                      style: theme.textTheme.headlineSmall,
+                    ),
                   ),
-                  const SizedBox(height: FutureMintTokens.cardGap),
+                  const SizedBox(height: FutureMintTokens.space4),
                   TextFormField(
                     controller: _email,
                     autocorrect: false,
@@ -100,7 +108,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: FutureMintTokens.cardGap),
+                  const SizedBox(height: FutureMintTokens.space4),
                   TextFormField(
                     controller: _password,
                     autocorrect: false,
@@ -157,8 +165,28 @@ class _AuthScreenState extends State<AuthScreen> {
                       return null;
                     },
                   ),
+                  if (!_registering)
+                    if (session.servicePolicy?.mailEnabled == false)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          '目前無法寄信重設密碼，請妥善保存密碼。',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      )
+                    else
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: InlineLink(
+                          onPressed: session.busy
+                              ? null
+                              : () => session.requestPasswordReset(_email.text),
+                          label: '忘記密碼？',
+                          atEnd: true,
+                        ),
+                      ),
                   if (_registering) ...[
-                    const SizedBox(height: FutureMintTokens.cardGap),
+                    const SizedBox(height: FutureMintTokens.space4),
                     TextFormField(
                       key: _confirmationKey,
                       controller: _passwordConfirmation,
@@ -198,7 +226,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ],
                   if (session.message != null) ...[
-                    const SizedBox(height: FutureMintTokens.cardGap),
+                    const SizedBox(height: FutureMintTokens.space4),
                     Semantics(
                       liveRegion: true,
                       child: Text(
@@ -210,7 +238,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ],
                   if (session.notice != null) ...[
-                    const SizedBox(height: FutureMintTokens.cardGap),
+                    const SizedBox(height: FutureMintTokens.space4),
                     Semantics(
                       liveRegion: true,
                       child: Text(
@@ -219,7 +247,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: FutureMintTokens.cardGap),
+                  const SizedBox(height: FutureMintTokens.space4),
                   if (_registering) ...[
                     const Text('台灣服務限 15 歲以上；15–17 歲需取得監護人同意。'),
                     const SizedBox(height: FutureMintTokens.space3),
@@ -256,7 +284,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         validator: (v) => v == null ? '請選擇年齡；送出代表確認聲明。' : null,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: FutureMintTokens.space4),
                     if (session.servicePolicy?.mailEnabled == false) ...[
                       Text(
                         _ageBand == '15-17'
@@ -264,7 +292,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             : '目前採免寄信註冊，信箱只作登入識別、不驗證所有權。沒有寄信重設密碼功能，請妥善保存密碼。',
                         style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: FutureMintTokens.cardGap),
+                      const SizedBox(height: FutureMintTokens.space4),
                     ],
                   ],
 
@@ -285,8 +313,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           : '登入',
                     ),
                   ),
-                  const SizedBox(height: FutureMintTokens.space2),
-                  TextButton(
+                  const SizedBox(height: FutureMintTokens.space3),
+                  OutlinedButton(
                     onPressed: session.busy
                         ? null
                         : () => setState(() {
@@ -305,30 +333,17 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ),
         if (!_registering) ...[
+          const SizedBox(height: 12),
           TextButton(
             onPressed: session.busy ? null : session.continueAsGuest,
             child: const Text('先以訪客試用'),
           ),
           Text(
-            '離開、重新整理或切換帳號後會清除訪客資料。',
+            '關閉 App 或切換帳號後，訪客資料會清除。',
             style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
-          if (session.servicePolicy?.mailEnabled == false)
-            Text(
-              '目前無法寄信重設密碼，請妥善保存密碼。',
-              style: theme.textTheme.bodySmall,
-              textAlign: TextAlign.center,
-            )
-          else
-            TextButton(
-              onPressed: session.busy
-                  ? null
-                  : () => session.requestPasswordReset(_email.text),
-              child: const Text('忘記密碼？寄送重設說明'),
-            ),
         ],
-        const PrivacySupportLinks(centered: true),
       ],
     );
   }

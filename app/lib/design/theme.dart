@@ -67,18 +67,18 @@ abstract final class FutureMintTheme {
       splashFactory: InkSparkle.splashFactory,
       textTheme: text.copyWith(
         displaySmall: text.displaySmall?.copyWith(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -1,
           height: 1.1,
         ),
         headlineMedium: text.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -.4,
           height: 1.2,
           fontSize: 28,
         ),
         headlineSmall: text.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -.2,
           height: 1.25,
           fontSize: 22,
@@ -198,7 +198,10 @@ abstract final class FutureMintTheme {
             vertical: FutureMintTokens.space3,
           ),
           shape: controlShape,
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          textStyle: text.labelLarge!.copyWith(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -212,7 +215,10 @@ abstract final class FutureMintTheme {
           ),
           side: BorderSide(color: scheme.outlineVariant),
           shape: controlShape,
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          textStyle: text.labelLarge!.copyWith(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -225,7 +231,10 @@ abstract final class FutureMintTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(FutureMintTokens.radiusSmall),
           ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: text.labelLarge!.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
@@ -239,7 +248,7 @@ abstract final class FutureMintTheme {
         showCheckmark: false,
         side: BorderSide(color: scheme.outlineVariant),
         shape: const StadiumBorder(),
-        labelStyle: TextStyle(
+        labelStyle: text.labelLarge!.copyWith(
           color: scheme.onSurface,
           fontSize: 14,
           fontWeight: FontWeight.w600,
@@ -262,7 +271,7 @@ abstract final class FutureMintTheme {
         ),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return TextStyle(
+          return text.labelMedium!.copyWith(
             fontSize: 12,
             height: 1.2,
             letterSpacing: 0,
@@ -303,8 +312,11 @@ abstract final class FutureMintTheme {
             BorderSide(color: scheme.outlineVariant),
           ),
           shape: WidgetStatePropertyAll(controlShape),
-          textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: WidgetStatePropertyAll(
+            text.labelLarge!.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),
@@ -355,7 +367,7 @@ abstract final class FutureMintTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: dark ? const Color(0xFFECE9FF) : FutureMintTokens.ink,
-        contentTextStyle: TextStyle(
+        contentTextStyle: text.bodyMedium!.copyWith(
           color: dark ? FutureMintTokens.ink : FutureMintTokens.paper,
           fontSize: 15,
           fontWeight: FontWeight.w600,

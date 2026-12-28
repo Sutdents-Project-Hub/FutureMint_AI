@@ -743,14 +743,18 @@ class _AiProviderScreenState extends State<AiProviderScreen> {
               )
             : null,
         children: [
-          Text(
-            c.mode == AppMode.guest
+          EmptyState(
+            image: 'assets/images/crew_offline.webp',
+            title: c.aiSettingsFailed && c.mode != AppMode.guest
+                ? '設定載入失敗'
+                : '目前無法設定金鑰',
+            message: c.mode == AppMode.guest
                 ? '登入後可設定'
                 : c.aiSettingsFailed
-                ? '設定載入失敗，請檢查網路。'
+                ? '請檢查網路後再試一次'
                 : !c.canWrite
                 ? '唯讀模式無法設定'
-                : s?.lockMessage ?? '請使用系統預設',
+                : s?.lockMessage ?? '請使用系統預設，不用自己準備金鑰',
           ),
         ],
       );

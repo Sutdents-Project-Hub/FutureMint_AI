@@ -155,8 +155,20 @@ class _FamilyScreenState extends State<FamilyScreen> {
         isParent &&
         (family?.members.any((member) => member.role == AccountRole.child) ??
             false);
+    final notCreated = !_loading && _loadError == null && family == null;
     if (controller.mode == AppMode.guest) {
-      return const AppPage(title: '家庭', children: [Text('登入後可設定')]);
+      return const AppPage(
+        title: '家庭',
+        maxWidth: FutureMintTokens.contentNarrow,
+        children: [
+          EmptyState(
+            key: Key('family-guest-empty'),
+            image: 'assets/images/crew_family.webp',
+            title: '登入後可設定',
+            message: '登入後可以和家長分享預算與趨勢摘要，家長看不到交易明細。',
+          ),
+        ],
+      );
     }
     return AppPage(
       title: '家庭',
@@ -181,38 +193,48 @@ class _FamilyScreenState extends State<FamilyScreen> {
               label: const Text('加入家庭'),
             ),
       children: [
+        if (notCreated) ...[
+          EmptyState(
+            key: const Key('family-empty'),
+            image: 'assets/images/crew_family.webp',
+            title: isParent ? '還沒有建立家庭' : '還沒有加入家庭',
+            message: '家長只看得到孩子的預算與趨勢摘要，看不到交易明細、輸入內容、帳號信箱或投資練習。',
+          ),
+          const SizedBox(height: FutureMintTokens.cardGap),
+        ],
         SoftCard(
           key: const Key('family-section'),
           borderWidth: 1,
-
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.family_restroom_outlined),
-                  const SizedBox(width: FutureMintTokens.space2),
-                  Expanded(
-                    child: Text(
-                      '家庭共學關聯',
-                      style: Theme.of(context).textTheme.titleMedium,
+              if (!notCreated) ...[
+                Row(
+                  children: [
+                    const Icon(Icons.family_restroom_outlined),
+                    const SizedBox(width: FutureMintTokens.space2),
+                    Expanded(
+                      child: Text(
+                        '家庭共學關聯',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: FutureMintTokens.space2),
-              const Text('家長只看得到孩子的預算與趨勢摘要，看不到交易明細、輸入內容、帳號信箱或投資練習。'),
-              const SizedBox(height: FutureMintTokens.space3),
+                  ],
+                ),
+                const SizedBox(height: FutureMintTokens.space2),
+                const Text('家長只看得到孩子的預算與趨勢摘要，看不到交易明細、輸入內容、帳號信箱或投資練習。'),
+                const SizedBox(height: FutureMintTokens.space3),
+              ],
               if (_loading)
                 const Text('正在確認家庭關聯…')
               else if (_loadError != null) ...[
-                TextButton.icon(
+                InlineLink(
                   key: const Key('retry-family'),
                   onPressed: controller.busy
                       ? null
                       : () => _loadFamily(controller),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('重新載入家庭'),
+                  icon: Icons.refresh_rounded,
+                  label: '重新載入家庭',
                 ),
               ] else if (family == null && isParent) ...[
                 const Text(
@@ -221,7 +243,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 const SizedBox(height: FutureMintTokens.space2),
               ] else if (family == null) ...[
                 const Text('家庭分享可自由選擇。先向家長取得邀請碼；不加入也能使用自己的帳號。'),
-                const SizedBox(height: FutureMintTokens.space2),
+                const SizedBox(height: FutureMintTokens.space4),
                 TextField(
                   key: const Key('family-invite-code'),
                   controller: _inviteController,
@@ -232,10 +254,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   decoration: const InputDecoration(
                     labelText: '家長邀請碼',
                     hintText: '貼上 24 碼邀請碼（區分大小寫）',
+                    counterText: '',
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: FutureMintTokens.space2),
               ] else ...[
                 Text(
                   '已連結 ${family.members.length} 個帳號',
@@ -269,7 +291,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                           child: SelectableText(
                             family.inviteCode!,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               letterSpacing: 2,
                             ),
                           ),

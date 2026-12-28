@@ -4,9 +4,13 @@
 
 ## 角色插圖
 
-[App 插圖](../app/assets/images/)由團隊使用 ChatGPT 生成，包含紫色及黃色角色。團隊確認未使用未授權圖片或知名角色，並同意作為 App 與商店素材。這些角色並非學生手繪或第三方下載。
+[App 插圖](../app/assets/images/)與[商店宣傳圖](app-store/art/)使用同一套團隊角色。使用位置與規則見[設計規範](futuremint-ai/MASTER.md#插圖角色)。
 
-原始 PNG 保留在 Git 歷史。製作 App 用圖時，裁去透明留白、置中並輸出為 512 像素的 WebP。學習頁的 `mascot_peek_purple_level.webp` 由內建 imagegen 參考團隊既有角色整理，見[編修提示](futuremint-ai/assets/learning-mascot.prompt.txt)。其餘角色沒有完整的逐張提示或生成日期紀錄。
+- `mascot_yellow`、`mascot_orange` 由團隊使用 ChatGPT 生成，是角色的原始造型，沒有完整的提示紀錄。
+- `brand_mark` 與 `crew_welcome`、`crew_learn_peek`、`crew_gift`、`crew_offline`、`crew_mail`、`crew_family`、`crew_goal`、`crew_all_clear` 由 Codex 內建 imagegen 參考團隊既有角色與 App 圖示生成，提示全文、參考圖與後製見[紀錄](futuremint-ai/assets/app-art.prompt.txt)。
+- `crew_write`、`crew_analyze`、`crew_remind`、`crew_grow` 由同名商店宣傳圖縮成 512 像素。
+
+團隊確認未使用未授權圖片或知名角色，並同意作為 App 與商店素材。這些角色並非學生手繪或第三方下載。舊版角色與圖示已移除，保留在 Git 歷史。
 
 [商店宣傳圖角色](app-store/art/) 由 Codex 內建 imagegen 參考上述既有角色生成，提示全文、參考圖與後製見[紀錄](app-store/art/store-art.prompt.txt)。
 

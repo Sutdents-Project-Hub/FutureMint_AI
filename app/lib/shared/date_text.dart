@@ -28,6 +28,9 @@ DateTime clampPickerDate(
   return candidate;
 }
 
+/// A calendar date as shown in the app: 2027/6/30.
+String formatDay(DateTime day) => '${day.year}/${day.month}/${day.day}';
+
 String formatTaipeiDateTime(DateTime value, {bool includeYear = false}) {
   final taipei = toTaipeiTime(value);
   final time =

@@ -139,9 +139,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('AI 選題'), findsOneWidget);
+    expect(find.text('AI 依你的紀錄安排'), findsOneWidget);
     expect(find.text('AI 選題 · 教學資料庫'), findsOneWidget);
-    expect(find.text('離線規劃'), findsNothing);
+    expect(find.text('內建路線'), findsNothing);
     expect(find.text('範例教材'), findsNothing);
     expect(tester.takeException(), isNull);
   });

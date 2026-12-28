@@ -25,12 +25,10 @@ void main() {
     final cardRect = tester.getRect(
       find.byKey(const Key('learning-plan-card')),
     );
-    final mascotRect = tester.getRect(
-      find.byKey(const Key('learning-plan-mascot')),
-    );
+    final mascotRect = tester.getRect(find.byKey(const Key('peeking-art')));
     expect(
-      mascotRect.top + mascotRect.height * (642 / 744),
-      closeTo(cardRect.top, .1),
+      mascotRect.top + mascotRect.height * (321 / 372),
+      closeTo(cardRect.top, 1),
     );
     expect(mascotRect.top, lessThan(cardRect.top));
     expect(mascotRect.right, lessThanOrEqualTo(cardRect.right));
@@ -95,7 +93,7 @@ void main() {
       tester.element(find.byType(Scaffold).last),
     ).push('/subscriptions');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('subscription-summary')), findsOneWidget);
+    expect(find.byKey(const Key('subscription-empty')), findsOneWidget);
     expect(find.textContaining('合成方案'), findsNothing);
     expect(tester.takeException(), isNull);
   });

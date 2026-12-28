@@ -61,17 +61,16 @@ class SubscriptionCoachScreen extends StatelessWidget {
           ),
           gap,
         ],
-        _SummaryCard(active: active),
-        gap,
         if (active.isEmpty)
-          const SoftCard(
-            borderWidth: 1,
-            child: EmptyState(
-              title: '還沒有追蹤中的訂閱',
-              message: '加入後會算出每月支出，續訂前提醒你。',
-            ),
+          const EmptyState(
+            key: Key('subscription-empty'),
+            image: 'assets/images/crew_remind.webp',
+            title: '還沒有追蹤中的訂閱',
+            message: '加入後會算出每月支出，續訂前提醒你。',
           )
-        else
+        else ...[
+          _SummaryCard(active: active),
+          gap,
           GroupedList(
             title: '追蹤中',
             dividerIndent:
@@ -81,8 +80,9 @@ class SubscriptionCoachScreen extends StatelessWidget {
                 _SubscriptionRow(item: item, controller: controller),
             ],
           ),
+        ],
         if (candidates.isNotEmpty) ...[
-          gap,
+          if (active.isNotEmpty) gap,
           GroupedList(
             title: '從紀錄發現',
             footer: '這些付款看起來像訂閱。加入後會追蹤續訂，歷史付款會保留。',
@@ -98,8 +98,10 @@ class SubscriptionCoachScreen extends StatelessWidget {
           section,
           _ReminderCard(controller: controller),
         ],
-        section,
-        _PlanTrialCard(subscriptions: active),
+        if (active.isNotEmpty) ...[
+          section,
+          _PlanTrialCard(subscriptions: active),
+        ],
       ],
     );
   }
@@ -157,9 +159,9 @@ class _SummaryCard extends StatelessWidget {
               if (!stacked) ...[
                 const SizedBox(width: FutureMintTokens.space3),
                 Image.asset(
-                  'assets/images/clipboard_teal.webp',
-                  width: 64,
-                  height: 64,
+                  'assets/images/crew_remind.webp',
+                  width: 72,
+                  height: 72,
                   excludeFromSemantics: true,
                 ),
               ],
@@ -203,7 +205,10 @@ class _SubscriptionRow extends StatelessWidget {
         : days == 0
         ? '今天'
         : '還有 $days 天';
-    final stacked = FutureMintTokens.largeText(context);
+    // On the smallest phones the name needs the full row, like large text.
+    final stacked =
+        FutureMintTokens.largeText(context) ||
+        MediaQuery.sizeOf(context).width < 360;
     final canEdit = controller.canWrite && !controller.busy;
     final amount = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -268,6 +273,18 @@ class _SubscriptionRow extends StatelessWidget {
               ],
               PopupMenuButton<_SubscriptionAction>(
                 tooltip: '訂閱操作：${item.name}',
+                // The app's own surface and corners, with no heavy outline.
+                color: FutureMintTokens.isDark(context)
+                    ? FutureMintTokens.darkSurfaceRaised
+                    : FutureMintTokens.paper,
+                surfaceTintColor: Colors.transparent,
+                elevation: 3,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    FutureMintTokens.radiusControl,
+                  ),
+                  side: BorderSide(color: theme.colorScheme.outlineVariant),
+                ),
                 icon: const Icon(Icons.more_vert_rounded),
                 enabled: !controller.busy,
                 onSelected: (action) => switch (action) {
@@ -424,13 +441,13 @@ class _ReminderCard extends StatelessWidget {
                   '通知權限已關閉。請在系統設定允許 FutureMint AI 通知，回到 App 後再開啟提醒；App 內仍看得到提醒。',
                   style: theme.textTheme.bodySmall,
                 ),
-                TextButton.icon(
+                InlineLink(
                   key: const Key('subscription-reminder-settings'),
                   onPressed: controller.busy
                       ? null
                       : controller.openReminderSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('開啟通知設定'),
+                  icon: Icons.settings_outlined,
+                  label: '開啟通知設定',
                 ),
               ],
             ),
@@ -469,28 +486,18 @@ class _PlanTrialCardState extends State<_PlanTrialCard> {
     super.dispose();
   }
 
-  ActiveSubscription? get _current {
+  /// The card is only shown with at least one subscription.
+  ActiveSubscription get _current {
     for (final item in widget.subscriptions) {
       if (item.id == _selectedId) return item;
     }
-    return widget.subscriptions.firstOrNull;
+    return widget.subscriptions.first;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final current = _current;
-    if (current == null) {
-      return SectionCard(
-        title: '換方案試算',
-        child: Text(
-          '先新增一項訂閱，就能試算換方案後差多少。',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
     final text = _price.text.trim();
     final price = parseTwd(text);
     final comparison = price == null
@@ -508,20 +515,45 @@ class _PlanTrialCardState extends State<_PlanTrialCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DropdownButtonFormField<String>(
-            key: ValueKey('plan-subscription-${current.id}'),
-            initialValue: current.id,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: '要比較的訂閱'),
-            items: [
-              for (final item in widget.subscriptions)
-                DropdownMenuItem(
-                  value: item.id,
-                  child: Text(item.name, overflow: TextOverflow.ellipsis),
+          if (widget.subscriptions.length == 1)
+            // Nothing to choose: show which subscription is being compared.
+            Column(
+              key: ValueKey('plan-subscription-${current.id}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '要比較的訂閱',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-            ],
-            onChanged: (value) => setState(() => _selectedId = value),
-          ),
+                const SizedBox(height: FutureMintTokens.space1),
+                Text(
+                  '${current.name} · ${formatTwd(current.amountMinor)}／${_cycleLabel(current.billingCycle) == '每年' ? '年' : '月'}',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ],
+            )
+          else ...[
+            // The field's floating label sits on its border, so the title
+            // needs a little more room.
+            const SizedBox(height: FutureMintTokens.space2),
+            DropdownButtonFormField<String>(
+              key: ValueKey('plan-subscription-${current.id}'),
+              initialValue: current.id,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '要比較的訂閱'),
+              items: [
+                for (final item in widget.subscriptions)
+                  DropdownMenuItem(
+                    value: item.id,
+                    child: Text(item.name, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _selectedId = value),
+            ),
+          ],
           const SizedBox(height: FutureMintTokens.space4),
           TextField(
             key: const Key('plan-price'),
@@ -557,7 +589,7 @@ class _PlanTrialCardState extends State<_PlanTrialCard> {
           const SizedBox(height: FutureMintTokens.space4),
           if (comparison == null)
             Text(
-              '輸入新方案的價格，就會算出每月和一年差多少。',
+              '填入新價格，就會算出每月和一年差多少。',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

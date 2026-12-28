@@ -98,7 +98,7 @@ class _AiGiftContent extends StatelessWidget {
     final title = gift.days == 30
         ? '送你 1 個月 AI 免費使用'
         : '送你 ${gift.days} 天 AI 免費使用';
-    final mascotSize = FutureMintTokens.largeText(context) ? 72.0 : 96.0;
+    final mascotSize = FutureMintTokens.largeText(context) ? 96.0 : 140.0;
 
     return Semantics(
       container: true,
@@ -116,7 +116,7 @@ class _AiGiftContent extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Image.asset(
-                      'assets/images/mascot_trio.webp',
+                      'assets/images/crew_gift.webp',
                       width: mascotSize,
                       height: mascotSize,
                       fit: BoxFit.contain,

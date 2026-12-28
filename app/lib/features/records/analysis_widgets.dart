@@ -258,7 +258,7 @@ class _CashflowChart extends StatelessWidget {
                         monthLabel(points[index].month),
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontWeight: isSelected
-                              ? FontWeight.w800
+                              ? FontWeight.w700
                               : FontWeight.w500,
                           color: isSelected
                               ? theme.colorScheme.onSurface

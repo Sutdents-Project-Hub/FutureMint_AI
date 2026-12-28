@@ -67,12 +67,12 @@ void main() {
     await openSubscriptions(tester, controller);
 
     expect(find.text('訂閱'), findsWidgets);
-    expect(find.text('每月固定支出'), findsOneWidget);
-    expect(find.text('NT\$ 0'), findsWidgets);
+    expect(find.byKey(const Key('subscription-empty')), findsOneWidget);
+    expect(find.text('每月固定支出'), findsNothing);
+    expect(find.text('NT\$ 0'), findsNothing);
     expect(find.text('還沒有追蹤中的訂閱'), findsOneWidget);
     expect(find.byKey(const Key('add-subscription')).hitTestable(), findsOne);
-    await tester.ensureVisible(find.text('換方案試算'));
-    expect(find.textContaining('先新增一項訂閱'), findsOneWidget);
+    expect(find.text('換方案試算'), findsNothing);
     expect(find.byKey(const Key('plan-price')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -163,7 +163,7 @@ void main() {
     expect(find.text(name), findsOneWidget);
     await tester.tap(find.text('加入追蹤').first);
     await tester.pumpAndSettle();
-    expect(find.text('這筆舊付款會保留。請確認方案與下次續訂日，不會再記一次付款。'), findsOne);
+    expect(find.text('舊付款會保留，這裡只補上續訂資訊，不會再記一次。'), findsOne);
     expect(
       tester
           .widget<TextFormField>(find.byType(TextFormField).first)
@@ -189,7 +189,7 @@ void main() {
       expect(find.text('合成方案'), findsNothing);
       expect(find.textContaining('並非即時市場資訊'), findsNothing);
       expect(find.textContaining('不是真實方案'), findsOneWidget);
-      expect(find.textContaining('輸入新方案的價格'), findsOneWidget);
+      expect(find.textContaining('填入新價格'), findsOneWidget);
       expect(find.byKey(const Key('plan-trial-result')), findsNothing);
     });
 

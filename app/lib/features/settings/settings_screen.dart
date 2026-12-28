@@ -14,6 +14,9 @@ import 'account_actions.dart';
 import 'help_sheets.dart';
 import 'settings_sheet.dart';
 
+/// One height for every row, so a single line is not squeezed around its icon.
+const _rowHeight = 68.0;
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
   @override
@@ -41,6 +44,8 @@ class SettingsScreen extends StatelessWidget {
       bool danger = false,
     }) => ListTile(
       key: key,
+      minTileHeight: _rowHeight,
+      minVerticalPadding: FutureMintTokens.space3,
       leading: tile(icon, danger: danger),
       title: Text(
         label,
@@ -71,6 +76,7 @@ class SettingsScreen extends StatelessWidget {
               : null,
           children: [
             ListTile(
+              minVerticalPadding: FutureMintTokens.space3,
               leading: Image.asset(
                 'assets/images/mascot_yellow.webp',
                 width: 48,
@@ -105,12 +111,16 @@ class SettingsScreen extends StatelessWidget {
               Icons.family_restroom_outlined,
               '家庭',
               guest ? null : () => context.push('/settings/family'),
-              subtitle: guest ? '登入後可設定' : '只分享摘要，不分享交易明細、原始輸入或帳號。',
+              subtitle: guest ? '登入後可設定' : '只分享摘要，不分享明細',
             ),
             if (!guest) ...[
               if (controller.reminders?.supported == true)
                 SwitchListTile(
                   key: const Key('subscription-reminder-toggle'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: FutureMintTokens.space4,
+                    vertical: FutureMintTokens.space1,
+                  ),
                   secondary: tile(Icons.notifications_active_outlined),
                   title: const Text('續訂提醒'),
                   subtitle: const Text('續訂前一天早上 9:00 通知，內容不含名稱或金額。'),
@@ -176,11 +186,13 @@ class SettingsScreen extends StatelessWidget {
           title: '外觀',
           children: [
             for (final (mode, label, icon) in [
-              (ThemeMode.system, '系統', Icons.brightness_auto_outlined),
-              (ThemeMode.light, '亮色', Icons.light_mode_outlined),
+              (ThemeMode.system, '跟隨系統', Icons.brightness_auto_outlined),
+              (ThemeMode.light, '淺色', Icons.light_mode_outlined),
               (ThemeMode.dark, '深色', Icons.dark_mode_outlined),
             ])
               ListTile(
+                minTileHeight: _rowHeight,
+                minVerticalPadding: FutureMintTokens.space3,
                 leading: tile(icon),
                 title: Text(label),
                 selected: controller.themeMode == mode,

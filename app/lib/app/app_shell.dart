@@ -274,11 +274,7 @@ class BrandMark extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const MoneyBuddy(
-        size: 34,
-        color: FutureMintTokens.mint,
-        excludeSemantics: true,
-      ),
+      const BrandIcon(size: 34),
       const SizedBox(width: 10),
       Flexible(
         child: Text(
@@ -287,7 +283,7 @@ class BrandMark extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
             fontSize: 20,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),

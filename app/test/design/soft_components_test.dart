@@ -63,44 +63,6 @@ void main() {
     expect(find.text('先看清楚，再做選擇'), findsOneWidget);
   });
 
-  testWidgets('MoneyBuddy describes the FutureMint companion', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: MoneyBuddy(shape: MoneyBuddyShape.flower)),
-      ),
-    );
-
-    expect(find.bySemanticsLabel('FutureMint 金錢夥伴'), findsOneWidget);
-  });
-
-  testWidgets('MoneyBuddy keeps a square canvas inside a stretched column', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 460,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [MoneyBuddy(size: 76)],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    expect(
-      tester.getSize(
-        find.descendant(
-          of: find.byType(MoneyBuddy),
-          matching: find.byType(CustomPaint),
-        ),
-      ),
-      const Size.square(76),
-    );
-  });
-
   test('medium-width content cap remains available', () {
     expect(FutureMintTokens.pageMaxWidth, 1200);
     expect(FutureMintTokens.desktopCanvasBreakpoint, 900);

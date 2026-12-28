@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';
@@ -468,6 +466,7 @@ class InlineLink extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.color,
+    this.atEnd = false,
   });
 
   final String label;
@@ -475,13 +474,18 @@ class InlineLink extends StatelessWidget {
   final IconData? icon;
   final Color? color;
 
+  /// The link closes a row, so its label ends on the card's text edge.
+  final bool atEnd;
+
   @override
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: onPressed,
     style: TextButton.styleFrom(
       padding: EdgeInsets.zero,
       minimumSize: const Size(48, 48),
-      alignment: AlignmentDirectional.centerStart,
+      alignment: atEnd
+          ? AlignmentDirectional.centerEnd
+          : AlignmentDirectional.centerStart,
       foregroundColor: color,
     ),
     icon: icon == null ? null : Icon(icon),
@@ -542,6 +546,8 @@ class NoticeCard extends StatelessWidget {
     final stacked = FutureMintTokens.largeText(context);
     final action = actionLabel == null
         ? null
+        : stacked
+        ? InlineLink(onPressed: onAction, label: actionLabel!, color: accent)
         : TextButton(
             onPressed: onAction,
             style: TextButton.styleFrom(foregroundColor: accent),
@@ -625,8 +631,8 @@ class EmptyState extends StatelessWidget {
           if (image != null) ...[
             Image.asset(
               image!,
-              width: 112,
-              height: 112,
+              width: 128,
+              height: 128,
               excludeFromSemantics: true,
             ),
             const SizedBox(height: FutureMintTokens.space4),
@@ -638,15 +644,36 @@ class EmptyState extends StatelessWidget {
           ),
           if (message != null) ...[
             const SizedBox(height: FutureMintTokens.space2),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 320),
-              child: Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final style = theme.textTheme.bodyMedium!.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+                );
+                final width = constraints.maxWidth.clamp(0.0, 320.0);
+                final painter = TextPainter(
+                  text: TextSpan(text: message, style: style),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                )..layout(maxWidth: width);
+                final lines = painter.computeLineMetrics();
+                painter.dispose();
+                // Leave room for a few more characters on a short final line.
+                final em = MediaQuery.textScalerOf(
+                  context,
+                ).scale(style.fontSize!);
+                final shortTail =
+                    lines.length > 1 &&
+                    lines.last.width <= em * 2.1 &&
+                    width >= em * 8;
+                return SizedBox(
+                  width: shortTail ? width - em * 2 : width,
+                  child: Text(
+                    message!,
+                    textAlign: TextAlign.center,
+                    style: style,
+                  ),
+                );
+              },
             ),
           ],
           if (actionLabel != null) ...[
@@ -659,187 +686,139 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-enum MoneyBuddyShape { blob, flower, spark }
-
-class MoneyBuddy extends StatelessWidget {
-  const MoneyBuddy({
-    super.key,
-    this.size = 92,
-    this.color = FutureMintTokens.sun,
-    this.shape = MoneyBuddyShape.blob,
-    this.excludeSemantics = false,
-  });
-
+class BrandIcon extends StatelessWidget {
+  const BrandIcon({super.key, required this.size});
   final double size;
-  final Color color;
-  final MoneyBuddyShape shape;
-  final bool excludeSemantics;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/brand_mark.webp',
+    width: size,
+    height: size,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
+  );
+}
+
+/// A character looking over the top edge of [child].
+///
+/// The artwork has a straight cut where the body meets the edge and hands that
+/// reach below it. The cut sits on the card's border and the hands are painted
+/// over the card, so the character holds the edge instead of floating above it.
+/// The tree keeps its shape when [show] changes, so fields inside [child] keep
+/// their focus and text.
+class PeekingArt extends StatelessWidget {
+  /// Three friends for the sign-in card.
+  const PeekingArt.welcome({
+    super.key,
+    this.width = 252,
+    this.show = true,
+    required this.child,
+  }) : asset = 'assets/images/crew_welcome.webp',
+       aspectRatio = 385 / 960,
+       ledgeFraction = 356 / 385,
+       alignEnd = false;
+
+  /// The graduate on the learning path card.
+  const PeekingArt.learning({
+    super.key,
+    this.width = 120,
+    this.show = true,
+    required this.child,
+  }) : asset = 'assets/images/crew_learn_peek.webp',
+       aspectRatio = 372 / 588,
+       ledgeFraction = 321 / 372,
+       alignEnd = true;
+
+  final String asset;
+  final double width;
+
+  /// Height divided by width of the artwork.
+  final double aspectRatio;
+
+  /// Where the body ends, as a fraction of the artwork height.
+  final double ledgeFraction;
+  final bool alignEnd;
+  final bool show;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final art = Align(
-      alignment: Alignment.center,
-      child: SizedBox.square(
-        dimension: size,
-        child: CustomPaint(
-          painter: _MoneyBuddyPainter(
-            color: color,
-            shape: shape,
-            faceColor: Theme.of(context).brightness == Brightness.dark
-                ? FutureMintTokens.darkCanvas
-                : FutureMintTokens.ink,
-          ),
+    final height = width * aspectRatio;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Padding(
+          // One pixel of overlap hides the seam between body and border.
+          padding: EdgeInsets.only(top: show ? height * ledgeFraction - 1 : 0),
+          child: child,
         ),
-      ),
+        if (show)
+          Positioned(
+            top: 0,
+            left: alignEnd ? null : 0,
+            right: alignEnd ? FutureMintTokens.cardPadding(context).right : 0,
+            child: IgnorePointer(
+              child: Center(
+                heightFactor: 1,
+                child: Image.asset(
+                  asset,
+                  key: const Key('peeking-art'),
+                  width: width,
+                  height: height,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
-    if (excludeSemantics) return ExcludeSemantics(child: art);
-    return Semantics(label: 'FutureMint 金錢夥伴', image: true, child: art);
   }
 }
 
-class _MoneyBuddyPainter extends CustomPainter {
-  const _MoneyBuddyPainter({
-    required this.color,
-    required this.shape,
-    required this.faceColor,
+/// Fades the end of scrolling content into [color] above a pinned button, so a
+/// card never looks chopped off by the button below it.
+class BottomFade extends StatelessWidget {
+  const BottomFade({
+    super.key,
+    this.show = true,
+    this.color,
+    required this.child,
   });
 
-  final Color color;
-  final MoneyBuddyShape shape;
-  final Color faceColor;
+  /// Off keeps the same tree, so [child] never loses its state.
+  final bool show;
+  final Widget child;
+
+  /// The surface behind the content; the page canvas when omitted.
+  final Color? color;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final highlight = Color.lerp(color, Colors.white, .38)!;
-    final fill = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-.35, -.42),
-        radius: 1.05,
-        colors: [highlight, color],
-      ).createShader(bounds);
-
-    switch (shape) {
-      case MoneyBuddyShape.blob:
-        _drawBlob(canvas, size, fill);
-      case MoneyBuddyShape.flower:
-        _drawFlower(canvas, size, fill);
-      case MoneyBuddyShape.spark:
-        _drawSpark(canvas, size, fill);
-    }
-    _drawFace(canvas, size);
-  }
-
-  void _drawBlob(Canvas canvas, Size size, Paint fill) {
-    final path = Path()
-      ..moveTo(size.width * .5, size.height * .1)
-      ..cubicTo(
-        size.width * .8,
-        size.height * .06,
-        size.width * .94,
-        size.height * .3,
-        size.width * .88,
-        size.height * .55,
-      )
-      ..cubicTo(
-        size.width * .96,
-        size.height * .8,
-        size.width * .7,
-        size.height * .96,
-        size.width * .48,
-        size.height * .88,
-      )
-      ..cubicTo(
-        size.width * .2,
-        size.height * .96,
-        size.width * .05,
-        size.height * .7,
-        size.width * .13,
-        size.height * .48,
-      )
-      ..cubicTo(
-        size.width * .04,
-        size.height * .22,
-        size.width * .26,
-        size.height * .08,
-        size.width * .5,
-        size.height * .1,
-      )
-      ..close();
-    canvas.drawPath(path, fill);
-  }
-
-  void _drawFlower(Canvas canvas, Size size, Paint fill) {
-    final center = size.center(Offset.zero);
-    final petalRadius = size.width * .24;
-    final distance = size.width * .2;
-    for (var index = 0; index < 4; index++) {
-      final angle = math.pi / 2 * index + math.pi / 4;
-      canvas.drawCircle(
-        center + Offset(math.cos(angle), math.sin(angle)) * distance,
-        petalRadius,
-        fill,
-      );
-    }
-    canvas.drawCircle(center, size.width * .28, fill);
-  }
-
-  void _drawSpark(Canvas canvas, Size size, Paint fill) {
-    final center = size.center(Offset.zero);
-    final path = Path();
-    for (var index = 0; index < 16; index++) {
-      final radius = index.isEven ? size.width * .46 : size.width * .27;
-      final angle = -math.pi / 2 + index * math.pi / 8;
-      final point = center + Offset(math.cos(angle), math.sin(angle)) * radius;
-      if (index == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, fill);
-  }
-
-  void _drawFace(Canvas canvas, Size size) {
-    final face = Paint()..color = faceColor;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width * .4, size.height * .47),
-        width: size.width * .065,
-        height: size.height * .09,
-      ),
-      face,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width * .6, size.height * .47),
-        width: size.width * .065,
-        height: size.height * .09,
-      ),
-      face,
-    );
-    final smile = Path()
-      ..moveTo(size.width * .39, size.height * .61)
-      ..quadraticBezierTo(
-        size.width * .5,
-        size.height * .7,
-        size.width * .62,
-        size.height * .6,
-      );
-    canvas.drawPath(
-      smile,
-      Paint()
-        ..color = faceColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * .035
-        ..strokeCap = StrokeCap.round,
+  Widget build(BuildContext context) {
+    final base = color ?? Theme.of(context).scaffoldBackgroundColor;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        if (show)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: FutureMintTokens.space5,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [base.withValues(alpha: 0), base],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
-
-  @override
-  bool shouldRepaint(covariant _MoneyBuddyPainter oldDelegate) =>
-      color != oldDelegate.color ||
-      shape != oldDelegate.shape ||
-      faceColor != oldDelegate.faceColor;
 }

@@ -8,6 +8,7 @@ import '../../design/tokens.dart';
 import '../../shared/app_page.dart';
 import '../../shared/money_text.dart';
 import '../../state/app_controller.dart';
+import '../../shared/text_wrap.dart';
 
 class NotificationCenterScreen extends StatelessWidget {
   const NotificationCenterScreen({super.key});
@@ -26,7 +27,7 @@ class NotificationCenterScreen extends StatelessWidget {
             key: Key('notifications-empty'),
             borderWidth: 1,
             child: EmptyState(
-              image: 'assets/images/mascot_peek_purple_level.webp',
+              image: 'assets/images/crew_all_clear.webp',
               title: '目前沒有提醒',
               message: '有需要留意的地方，會出現在這裡。',
             ),
@@ -77,7 +78,6 @@ class _NoticeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final level = _levelStyle(context, notice.level);
-    final stacked = FutureMintTokens.largeText(context);
     final tileColor = switch (notice.level) {
       InsightLevel.attention => FutureMintTokens.orange,
       InsightLevel.positive => FutureMintTokens.positive,
@@ -99,55 +99,69 @@ class _NoticeRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 72),
           child: Padding(
-            padding: const EdgeInsets.all(FutureMintTokens.space4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconTile(icon: icon, color: tileColor),
-                const SizedBox(width: FutureMintTokens.space3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(level.icon, size: 14, color: level.color),
-                          const SizedBox(width: FutureMintTokens.space1),
-                          Flexible(
-                            child: Text(
-                              level.label,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: level.color,
-                                fontWeight: FontWeight.w700,
+            padding: const EdgeInsets.fromLTRB(
+              FutureMintTokens.space4,
+              FutureMintTokens.space4,
+              FutureMintTokens.space2,
+              FutureMintTokens.space4,
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: IconTile(icon: icon, color: tileColor),
+                  ),
+                  const SizedBox(width: FutureMintTokens.space3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(level.icon, size: 14, color: level.color),
+                            const SizedBox(width: FutureMintTokens.space1),
+                            Flexible(
+                              child: Text(
+                                level.label,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: level.color,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      Text(notice.title, style: theme.textTheme.titleMedium),
-                      Text(
-                        notice.message,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          ],
                         ),
-                      ),
-                      if (stacked && amount != null) ...[
                         const SizedBox(height: FutureMintTokens.space1),
-                        amount,
+                        Text(
+                          noOrphan(notice.title),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: FutureMintTokens.space1),
+                        Text(
+                          noOrphan(notice.message),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (amount != null) ...[
+                          const SizedBox(height: FutureMintTokens.space2),
+                          amount,
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (!stacked && amount != null) ...[
-                  const SizedBox(width: FutureMintTokens.space3),
-                  amount,
+                  // Only the arrow sits on the right, centred on the row.
+                  Align(
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
+              ),
             ),
           ),
         ),

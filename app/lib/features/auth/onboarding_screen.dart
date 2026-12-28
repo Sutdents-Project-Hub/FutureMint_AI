@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/models.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
+import '../../shared/date_text.dart';
 import '../../state/session_controller.dart';
 import 'account_safety_actions.dart';
 
@@ -53,14 +54,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final session = context.watch<SessionController>();
     final theme = Theme.of(context);
     return AuthPage(
+      artwork: 'assets/images/crew_goal.webp',
       bottomAction: FilledButton(
         onPressed: session.busy ? null : () => _save(session),
         child: Text(session.busy ? '正在儲存…' : '儲存並開始使用'),
       ),
       children: [
-        Text('設定你的計畫', style: theme.textTheme.headlineSmall),
-        const Text('資料只會存到你的帳號，之後可在設定修改。'),
-        const SizedBox(height: FutureMintTokens.cardGap),
+        Text(
+          '設定你的計畫',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 8),
+        const Text('資料只會存到你的帳號，之後可在設定修改。', textAlign: TextAlign.center),
+        const SizedBox(height: FutureMintTokens.space4),
         SoftCard(
           borderWidth: 1,
           child: Form(
@@ -209,21 +216,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           labelText: '希望完成的日期',
                           suffixIcon: Icon(Icons.calendar_month_outlined),
                         ),
-                        child: Text(
-                          '${_goalDate.year}/${_goalDate.month}/${_goalDate.day}',
-                        ),
+                        child: Text(formatDay(_goalDate)),
                       ),
                     ),
                   ),
                 ),
-                if (session.message != null)
+                if (session.message != null) ...[
+                  const SizedBox(height: FutureMintTokens.cardGap),
                   Text(
                     session.message!,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.error,
                     ),
                   ),
-                const SizedBox(height: FutureMintTokens.space5),
+                ],
               ],
             ),
           ),

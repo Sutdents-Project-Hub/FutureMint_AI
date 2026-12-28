@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../features/auth/auth_page.dart';
 import '../design/soft_components.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../design/theme.dart';
+import '../design/tokens.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/auth/email_verification_screen.dart';
 import '../features/auth/onboarding_screen.dart';
@@ -15,10 +17,15 @@ import '../state/session_controller.dart';
 import 'app_router.dart';
 
 class FutureMintApp extends StatefulWidget {
-  const FutureMintApp({super.key, this.controller, this.session})
-    : assert(controller != null || session != null),
-      assert(controller == null || session == null);
+  const FutureMintApp({
+    super.key,
+    this.controller,
+    this.session,
+    this.startupKey,
+  }) : assert(controller != null || session != null),
+       assert(controller == null || session == null);
 
+  final Key? startupKey;
   final AppController? controller;
   final SessionController? session;
 
@@ -124,7 +131,7 @@ class _FutureMintAppState extends State<FutureMintApp>
       child: Consumer<SessionController>(
         builder: (context, session, _) {
           final home = switch (session.status) {
-            SessionStatus.loading => const _LoadingScreen(),
+            SessionStatus.loading => StartupScreen(key: widget.startupKey),
             SessionStatus.signedOut => const AuthScreen(),
             SessionStatus.restorationFailed => _SessionRecoveryScreen(
               message: session.message,
@@ -149,6 +156,7 @@ class _FutureMintAppState extends State<FutureMintApp>
               locale: const Locale('zh', 'TW'),
               supportedLocales: _supportedLocales,
               localizationsDelegates: _localizationsDelegates,
+              builder: session.status == SessionStatus.loading ? null : _fadeIn,
               home: home,
             );
           }
@@ -165,6 +173,7 @@ class _FutureMintAppState extends State<FutureMintApp>
                 locale: const Locale('zh', 'TW'),
                 supportedLocales: _supportedLocales,
                 localizationsDelegates: _localizationsDelegates,
+                builder: _fadeIn,
                 routerConfig: router,
               ),
             ),
@@ -175,34 +184,81 @@ class _FutureMintAppState extends State<FutureMintApp>
   }
 }
 
-class _LoadingScreen extends StatelessWidget {
-  const _LoadingScreen();
+Widget _fadeIn(BuildContext context, Widget? child) => ColoredBox(
+  color: Theme.of(context).scaffoldBackgroundColor,
+  child: TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200),
+    curve: Curves.easeOut,
+    builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+    child: child,
+  ),
+);
+
+class StartupScreen extends StatelessWidget {
+  const StartupScreen({super.key});
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-    body: SafeArea(child: Center(child: StartupBrand())),
+    body: SafeArea(
+      child: Center(child: SingleChildScrollView(child: StartupBrand())),
+    ),
   );
 }
 
-class StartupBrand extends StatelessWidget {
+class StartupBrand extends StatefulWidget {
   const StartupBrand({super.key});
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      MoneyBuddy(
-        color: Theme.of(context).colorScheme.primary,
-        size: 56,
-        excludeSemantics: true,
-      ),
-      Text(
-        'FutureMint AI',
-        style: Theme.of(context).textTheme.headlineSmall,
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 24),
-      const CircularProgressIndicator(semanticsLabel: '正在啟動'),
-    ],
+  State<StartupBrand> createState() => _StartupBrandState();
+}
+
+class _StartupBrandState extends State<StartupBrand> {
+  late final Timer _delay;
+  bool _showProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _delay = Timer(
+      const Duration(milliseconds: 700),
+      () => setState(() => _showProgress = true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _delay.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _fadeIn(
+    context,
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 48),
+        const BrandIcon(size: 72),
+        const SizedBox(height: 12),
+        Text(
+          'FutureMint AI',
+          style: Theme.of(context).textTheme.headlineSmall,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        SizedBox.square(
+          dimension: 24,
+          child: _showProgress
+              ? const CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: '正在啟動',
+                )
+              : null,
+        ),
+      ],
+    ),
   );
 }
 
@@ -223,23 +279,26 @@ class _SessionRecoveryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AuthPage(
+    artwork: 'assets/images/crew_offline.webp',
     bottomAction: FilledButton.icon(
       onPressed: busy ? null : onRetry,
       icon: busy
           ? const SizedBox.square(
               dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                semanticsLabel: '正在重試',
+              ),
             )
           : const Icon(Icons.refresh_rounded),
       label: Text(busy ? '正在重試…' : '重新連線'),
     ),
     children: [
       SoftCard(
+        borderWidth: 1,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.cloud_off_outlined, size: 48),
-            const SizedBox(height: 16),
             Text(
               '暫時無法恢復登入',
               textAlign: TextAlign.center,
@@ -250,17 +309,15 @@ class _SessionRecoveryScreen extends StatelessWidget {
               message ?? '請確認網路後再試一次；你的登入資訊仍保留在這台裝置。',
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 24),
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             OutlinedButton(
               onPressed: busy ? null : onUseAnotherAccount,
               child: const Text('改用其他帳號'),
             ),
-            const SizedBox(height: 16),
           ],
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: FutureMintTokens.sectionGap),
       AccountSafetyActions(session: session),
     ],
   );

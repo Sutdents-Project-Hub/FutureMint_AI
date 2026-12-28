@@ -395,7 +395,7 @@ class _DirectEndLabels extends StatelessWidget {
                               ? colors[entries[i].index % colors.length]
                               : theme.colorScheme.onSurfaceVariant,
                           fontWeight: entries[i].scenario.id == selectedId
-                              ? FontWeight.w800
+                              ? FontWeight.w700
                               : FontWeight.w600,
                         ),
                       ),
@@ -434,7 +434,7 @@ class _InlineSeriesTag extends StatelessWidget {
       Text(
         label,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
         ),
       ),
     ],

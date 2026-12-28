@@ -29,8 +29,8 @@ class _WalkthroughSheet extends StatelessWidget {
     children: [
       _Step(
         index: 1,
-        icon: Icons.record_voice_over_outlined,
-        title: '說出一筆',
+        icon: Icons.edit_note_rounded,
+        title: '輸入一筆',
         body: '用一句話輸入已發生的收入、支出或訂閱。',
       ),
       _Step(
@@ -55,18 +55,11 @@ class _WalkthroughSheet extends StatelessWidget {
   );
 }
 
-class _SupportBotSheet extends StatefulWidget {
+class _SupportBotSheet extends StatelessWidget {
   const _SupportBotSheet();
 
-  @override
-  State<_SupportBotSheet> createState() => _SupportBotSheetState();
-}
-
-class _SupportBotSheetState extends State<_SupportBotSheet> {
-  String? selected;
-
-  static const answers = {
-    '如何記帳？': '到「記一筆」說出已發生的交易，確認 AI 草稿後才會保存。',
+  static const _answers = {
+    '如何記帳？': '到「記一筆」輸入已發生的交易，確認 AI 草稿後才會保存。',
     '資料存在哪？': '訪客資料只留在這次使用期間；登入後依帳號保存。本服務不串接銀行或付款。',
     '訂閱提醒怎麼看？': '提醒是請你檢查使用頻率、重複方案與續訂日，不會直接判定為浪費。',
     '模擬投資是真的嗎？': '不是。三條曲線使用固定的模擬報酬，只用來理解時間、紀律與風險。',
@@ -74,40 +67,46 @@ class _SupportBotSheetState extends State<_SupportBotSheet> {
   };
 
   @override
-  Widget build(BuildContext context) => _HelpFrame(
-    title: '服務諮詢機器人',
-    children: [
-      const Text('請選擇問題類型。這是制式客服，不會讀取你的交易明細。'),
-      const SizedBox(height: FutureMintTokens.space4),
-      for (final question in answers.keys)
-        Padding(
-          padding: const EdgeInsets.only(bottom: FutureMintTokens.space2),
-          child: OutlinedButton(
-            onPressed: () => setState(() => selected = question),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(question),
-            ),
-          ),
-        ),
-      if (selected != null) ...[
-        const SizedBox(height: FutureMintTokens.space3),
-        SoftCard(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? FutureMintTokens.darkSurfaceRaised
-              : FutureMintTokens.mintSoft,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.support_agent_rounded),
-              const SizedBox(width: FutureMintTokens.space3),
-              Expanded(child: Text(answers[selected]!)),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _HelpFrame(
+      title: '常見問題',
+      children: [
+        GroupedList(
+          footer: '回答是固定內容，不會讀取你的交易明細。',
+          children: [
+            // The answer opens right under its question, so it is never below
+            // the fold.
+            for (final MapEntry(key: question, value: answer)
+                in _answers.entries)
+              ExpansionTile(
+                title: Text(question),
+                shape: const Border(),
+                collapsedShape: const Border(),
+                tilePadding: const EdgeInsets.symmetric(
+                  horizontal: FutureMintTokens.space4,
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(
+                  FutureMintTokens.space4,
+                  0,
+                  FutureMintTokens.space4,
+                  FutureMintTokens.space4,
+                ),
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    answer,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
       ],
-    ],
-  );
+    );
+  }
 }
 
 class _HelpFrame extends StatelessWidget {
@@ -131,7 +130,7 @@ class _HelpFrame extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: Theme.of(context).textTheme.headlineSmall),
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: FutureMintTokens.space5),
               ...children,
             ],
@@ -161,15 +160,7 @@ class _Step extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CircleAvatar(
-          backgroundColor: FutureMintTokens.isDark(context)
-              ? FutureMintTokens.lavender.withValues(alpha: .22)
-              : FutureMintTokens.mintSoft,
-          foregroundColor: FutureMintTokens.isDark(context)
-              ? FutureMintTokens.lavender
-              : FutureMintTokens.ink,
-          child: Icon(icon, size: 20),
-        ),
+        IconTile(icon: icon, color: FutureMintTokens.mint),
         const SizedBox(width: FutureMintTokens.space3),
         Expanded(
           child: Column(

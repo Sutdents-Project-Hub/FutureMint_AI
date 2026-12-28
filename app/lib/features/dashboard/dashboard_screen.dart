@@ -15,6 +15,7 @@ import '../../shared/date_text.dart';
 import '../../shared/money_text.dart';
 import '../../shared/status_notices.dart';
 import '../../state/app_controller.dart';
+import '../../shared/text_wrap.dart';
 import '../settings/settings_sheet.dart';
 import 'widgets/ai_gift_sheet.dart';
 import 'widgets/budget_hero.dart';
@@ -160,6 +161,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       subscriptions: controller.subscriptions,
     );
     const gap = SizedBox(height: FutureMintTokens.cardGap);
+    const section = SizedBox(height: FutureMintTokens.sectionGap);
+    // The shortcut row pads itself by space2 above and below, so the visible
+    // distance to its neighbours is still one sectionGap.
+    const aroundShortcuts = SizedBox(
+      height: FutureMintTokens.sectionGap - FutureMintTokens.space2,
+    );
 
     return AppPage(
       title: '首頁',
@@ -182,15 +189,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   budget,
-                  const SizedBox(height: FutureMintTokens.space4),
+                  aroundShortcuts,
                   const _Shortcuts(),
-                  const SizedBox(height: FutureMintTokens.space4),
+                  aroundShortcuts,
                   coach,
-                  gap,
+                  section,
                   goal,
-                  gap,
+                  section,
                   recent,
-                  gap,
+                  section,
                   subscriptions,
                 ],
               );
@@ -205,7 +212,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       budget,
-                      const SizedBox(height: FutureMintTokens.space4),
+                      aroundShortcuts,
+                      const _Shortcuts(),
+                      aroundShortcuts,
                       recent,
                     ],
                   ),
@@ -215,14 +224,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   flex: 4,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [coach, gap, goal, gap, subscriptions],
+                    children: [coach, section, goal, section, subscriptions],
                   ),
                 ),
               ],
             );
           },
         ),
-        const SizedBox(height: FutureMintTokens.space5),
+        section,
         Text(
           '不連接銀行或付款，所有金額都由你自己記錄。',
           textAlign: TextAlign.center,
@@ -332,10 +341,10 @@ class _CoachInsight extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: theme.textTheme.titleMedium),
+                Text(noOrphan(title), style: theme.textTheme.titleMedium),
                 const SizedBox(height: FutureMintTokens.space1),
                 Text(
-                  message,
+                  noOrphan(message),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -399,10 +408,7 @@ class _GoalCard extends StatelessWidget {
                     : '目標已達成',
                 style: theme.textTheme.bodySmall,
               ),
-              Text(
-                '${date.year}/${date.month}/${date.day} 前',
-                style: theme.textTheme.bodySmall,
-              ),
+              Text('${formatDay(date)} 前', style: theme.textTheme.bodySmall),
             ],
           ),
         ],
@@ -489,53 +495,107 @@ class _SubscriptionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final active = subscriptions.items.where((item) => item.active).toList()
       ..sort((a, b) => a.nextBillingDate.compareTo(b.nextBillingDate));
-    final next = active.firstOrNull;
     return SectionCard(
       title: '固定訂閱',
+      flushBody: active.isNotEmpty,
       actionLabel: '管理',
       onAction: () => context.push('/subscriptions'),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: active.isEmpty
+          ? Text(
+              '還沒有追蹤中的訂閱，加入後會算出每月支出。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (next == null) ...[
-                  Text('還沒有追蹤中的訂閱', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: FutureMintTokens.space1),
-                  Text('加入後會算出每月支出，續訂前提醒你。', style: theme.textTheme.bodySmall),
-                ] else ...[
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: formatTwd(subscriptions.monthlyCommitmentMinor),
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                        TextSpan(text: '／月', style: theme.textTheme.bodySmall),
-                      ],
-                    ),
+                // The next two to renew, each with its own price.
+                for (final item in active.take(2))
+                  _SubscriptionTile(item: item),
+                const Divider(
+                  indent: FutureMintTokens.space4,
+                  endIndent: FutureMintTokens.space4,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    FutureMintTokens.space4,
+                    FutureMintTokens.space3,
+                    FutureMintTokens.space4,
+                    FutureMintTokens.space2,
                   ),
-                  const SizedBox(height: FutureMintTokens.space1),
-                  Text(
-                    '下一筆：${next.name}，${next.nextBillingDate.month}/${next.nextBillingDate.day} 續訂',
-                    style: theme.textTheme.bodySmall,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: FutureMintTokens.space3,
+                    children: [
+                      Text(
+                        '共 ${active.length} 項，每月合計',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      MoneyText(
+                        subscriptions.monthlyCommitmentMinor,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
-          ),
-          if (!FutureMintTokens.largeText(context)) ...[
-            const SizedBox(width: FutureMintTokens.space3),
-            Image.asset(
-              'assets/images/clipboard_teal.webp',
-              width: 64,
-              height: 64,
-              excludeFromSemantics: true,
-            ),
-          ],
-        ],
+    );
+  }
+}
+
+class _SubscriptionTile extends StatelessWidget {
+  const _SubscriptionTile({required this.item});
+  final ActiveSubscription item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stacked = FutureMintTokens.largeText(context);
+    final date = Text(
+      '${item.nextBillingDate.month}/${item.nextBillingDate.day} 續訂',
+    );
+    final cycle = Text(
+      item.billingCycle == BillingCycle.yearly ? '每年' : '每月',
+      style: theme.textTheme.bodySmall,
+    );
+    final amount = MoneyText(
+      item.amountMinor,
+      style: theme.textTheme.titleMedium,
+    );
+    return ListTile(
+      leading: IconTile(
+        icon: Icons.autorenew_rounded,
+        color: categoryColor(MoneyCategory.subscription),
       ),
+      title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                date,
+                FittedBox(fit: BoxFit.scaleDown, child: amount),
+                cycle,
+              ],
+            )
+          : date,
+      trailing: stacked
+          ? null
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .4,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  FittedBox(fit: BoxFit.scaleDown, child: amount),
+                  cycle,
+                ],
+              ),
+            ),
     );
   }
 }

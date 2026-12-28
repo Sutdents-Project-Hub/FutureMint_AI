@@ -42,7 +42,7 @@ GoRouter createAppRouter() {
       title: '找不到頁面',
       children: [
         EmptyState(
-          image: 'assets/images/mascot_history_green.webp',
+          image: 'assets/images/crew_offline.webp',
           title: '這個頁面不存在',
           message: '連結可能已經失效。',
           actionLabel: '回到首頁',

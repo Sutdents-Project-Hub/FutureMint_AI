@@ -94,7 +94,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
         child: EmptyState(
           title: '還沒有分析',
           message: '多記幾筆，這裡就會出現趨勢。',
-          image: 'assets/images/mascot_history_purple.webp',
+          image: 'assets/images/crew_analyze.webp',
         ),
       );
     }
@@ -134,7 +134,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
           key: const Key('records-list-surface'),
           borderWidth: 1,
           child: EmptyState(
-            image: 'assets/images/mascot_history_green.webp',
+            image: 'assets/images/crew_analyze.webp',
             title: '還沒有紀錄',
             message: '記下第一筆，這裡就會開始整理。',
             actionLabel: controller.canWrite ? '記一筆' : null,
@@ -160,7 +160,8 @@ class _RecordsScreenState extends State<RecordsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final entry in groups.entries.indexed) ...[
-              if (entry.$1 > 0) gap,
+              if (entry.$1 > 0)
+                const SizedBox(height: FutureMintTokens.sectionGap),
               GroupedList(
                 title: entry.$2.key,
                 dividerIndent:
@@ -243,33 +244,50 @@ class _MonthSummary extends StatelessWidget {
   }
 }
 
+/// One row of filters. It starts on the content gutter and scrolls to the
+/// screen edges instead of wrapping onto a second line.
 class _FilterChips extends StatelessWidget {
   const _FilterChips({required this.selected, required this.onChanged});
   final MoneyEventType? selected;
   final ValueChanged<MoneyEventType?> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: FutureMintTokens.space2,
-    runSpacing: FutureMintTokens.space1,
-    children: [
-      for (final entry in const [
-        (null, '全部'),
-        (MoneyEventType.expense, '支出'),
-        (MoneyEventType.income, '收入'),
-        (MoneyEventType.subscription, '訂閱'),
-      ])
-        ChoiceChip(
-          showCheckmark: true,
-          label: Text(entry.$2),
-          selected: selected == entry.$1,
-          onSelected: (_) => onChanged(entry.$1),
+  Widget build(BuildContext context) {
+    final gutter = FutureMintTokens.pageGutter(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => SizedBox(
+        height: 48,
+        child: OverflowBox(
+          minWidth: constraints.maxWidth + gutter * 2,
+          maxWidth: constraints.maxWidth + gutter * 2,
+          child: SingleChildScrollView(
+            key: const Key('records-filter-chips'),
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Row(
+              children: [
+                for (final entry in const [
+                  (null, '全部'),
+                  (MoneyEventType.expense, '支出'),
+                  (MoneyEventType.income, '收入'),
+                  (MoneyEventType.subscription, '訂閱'),
+                ]) ...[
+                  ChoiceChip(
+                    showCheckmark: true,
+                    label: Text(entry.$2),
+                    selected: selected == entry.$1,
+                    onSelected: (_) => onChanged(entry.$1),
+                  ),
+                  const SizedBox(width: FutureMintTokens.space2),
+                ],
+              ],
+            ),
+          ),
         ),
-    ],
-  );
+      ),
+    );
+  }
 }
-
-enum _RecordAction { edit, delete }
 
 class _RecordRow extends StatelessWidget {
   const _RecordRow({required this.event});
@@ -278,6 +296,39 @@ class _RecordRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
+    final canEdit = controller.canWrite;
+    // The whole row opens the record: the editor, or when the account is read
+    // only, the one thing still allowed there, deleting it.
+    return Semantics(
+      button: true,
+      hint: canEdit ? '開啟編輯' : '開啟刪除選項',
+      child: InkWell(
+        onTap: () => canEdit
+            ? _showEditEventSheet(context, event)
+            : _showDeleteOnlySheet(context, event),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: FutureMintTokens.space4,
+              vertical: FutureMintTokens.space3,
+            ),
+            child: _RecordSummary(event: event),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Icon, name, details and amount of one record. With large text the amount
+/// moves under the name so neither is squeezed.
+class _RecordSummary extends StatelessWidget {
+  const _RecordSummary({required this.event});
+  final MoneyEvent event;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final income = event.type == MoneyEventType.income;
     final title = event.merchant ?? categoryLabel(event.category);
@@ -304,81 +355,42 @@ class _RecordRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleMedium,
         ),
+        const SizedBox(height: FutureMintTokens.space1),
         Text(
           meta,
           maxLines: stacked ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodySmall,
         ),
-        if (stacked) amount,
+        if (stacked) ...[
+          const SizedBox(height: FutureMintTokens.space1),
+          amount,
+        ],
       ],
     );
-    final canEdit = controller.canWrite;
-    return InkWell(
-      onTap: canEdit ? () => _showEditEventSheet(context, event) : null,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            FutureMintTokens.space4,
-            FutureMintTokens.space2,
-            FutureMintTokens.space1,
-            FutureMintTokens.space2,
-          ),
-          child: Row(
-            children: [
-              IconTile(
-                icon: categoryIcon(event.category),
-                color: categoryColor(event.category),
-              ),
-              const SizedBox(width: FutureMintTokens.space3),
-              Expanded(child: copy),
-              if (!stacked) ...[
-                const SizedBox(width: FutureMintTokens.space2),
-                // Very large amounts shrink instead of squeezing the name.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width * .36,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: amount,
-                  ),
-                ),
-              ],
-              PopupMenuButton<_RecordAction>(
-                tooltip: '交易操作：$title',
-                icon: const Icon(Icons.more_vert_rounded),
-                onSelected: (action) => switch (action) {
-                  _RecordAction.edit => _showEditEventSheet(context, event),
-                  _RecordAction.delete => _showDeleteEventDialog(
-                    context,
-                    event,
-                  ),
-                },
-                itemBuilder: (context) => [
-                  if (canEdit)
-                    const PopupMenuItem(
-                      value: _RecordAction.edit,
-                      child: ListTile(
-                        leading: Icon(Icons.edit_outlined),
-                        title: Text('編輯'),
-                      ),
-                    ),
-                  const PopupMenuItem(
-                    value: _RecordAction.delete,
-                    child: ListTile(
-                      leading: Icon(Icons.delete_outline),
-                      title: Text('刪除'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+    return Row(
+      children: [
+        IconTile(
+          icon: categoryIcon(event.category),
+          color: categoryColor(event.category),
         ),
-      ),
+        const SizedBox(width: FutureMintTokens.space3),
+        Expanded(child: copy),
+        if (!stacked) ...[
+          const SizedBox(width: FutureMintTokens.space3),
+          // Very large amounts shrink instead of squeezing the name.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * .36,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: amount,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -433,10 +445,16 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _delete() async {
+    final deleted = await _showDeleteEventDialog(context, widget.event);
+    if (deleted && mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
     final gutter = FutureMintTokens.pageGutter(context);
+    final surface = Theme.of(context).colorScheme.surface;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Center(
@@ -450,36 +468,48 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Flexible(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(horizontal: gutter),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DraftEditor(
-                        key: _editorKey,
-                        draft: _draftFromEvent(widget.event),
-                        editing: true,
-                        busy: controller.busy,
-                        showSubmitButton: false,
-                        onConfirm: (draft) => _save(controller, draft),
-                      ),
-                      if (controller.errorMessage != null) ...[
-                        const SizedBox(height: FutureMintTokens.space3),
-                        NoticeCard(
-                          tone: NoticeTone.error,
-                          title: controller.errorMessage!,
+                child: BottomFade(
+                  color: surface,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DraftEditor(
+                          key: _editorKey,
+                          draft: _draftFromEvent(widget.event),
+                          editing: true,
+                          framed: false,
+                          busy: controller.busy,
+                          showSubmitButton: false,
+                          onConfirm: (draft) => _save(controller, draft),
                         ),
+                        if (controller.errorMessage != null) ...[
+                          const SizedBox(height: FutureMintTokens.space3),
+                          NoticeCard(
+                            tone: NoticeTone.error,
+                            title: controller.errorMessage!,
+                          ),
+                        ],
+                        const SizedBox(height: FutureMintTokens.space3),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _DeleteRecordButton(
+                            onPressed: controller.busy ? null : _delete,
+                          ),
+                        ),
+                        const SizedBox(height: FutureMintTokens.space4),
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   gutter,
-                  FutureMintTokens.space3,
+                  FutureMintTokens.space2,
                   gutter,
                   FutureMintTokens.space3,
                 ),
@@ -502,75 +532,169 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
   }
 }
 
-Future<void> _showDeleteEventDialog(
+/// Red text action that leads to the delete confirmation.
+class _DeleteRecordButton extends StatelessWidget {
+  const _DeleteRecordButton({required this.onPressed});
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => InlineLink(
+    key: const Key('record-delete'),
+    onPressed: onPressed,
+    icon: Icons.delete_outline_rounded,
+    label: '刪除這筆紀錄',
+    color: FutureMintTokens.dangerInk(context),
+  );
+}
+
+/// What a read-only account can still do with a record: look at it and delete
+/// it.
+Future<void> _showDeleteOnlySheet(BuildContext context, MoneyEvent event) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => ChangeNotifierProvider.value(
+        value: context.read<AppController>(),
+        child: _DeleteOnlySheet(event: event),
+      ),
+    );
+
+class _DeleteOnlySheet extends StatelessWidget {
+  const _DeleteOnlySheet({required this.event});
+  final MoneyEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = context.select<AppController, bool>((c) => c.busy);
+    final gutter = FutureMintTokens.pageGutter(context);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          gutter,
+          0,
+          gutter,
+          FutureMintTokens.space4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _RecordSummary(event: event),
+            const SizedBox(height: FutureMintTokens.space3),
+            Text(
+              '目前是唯讀模式，不能修改這筆紀錄，但仍可以刪除。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: FutureMintTokens.space3),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _DeleteRecordButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final deleted = await _showDeleteEventDialog(
+                          context,
+                          event,
+                        );
+                        if (deleted && context.mounted) Navigator.pop(context);
+                      },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<bool> _showDeleteEventDialog(
   BuildContext context,
   MoneyEvent event,
 ) async {
   final controller = context.read<AppController>();
   var deleting = false;
+  var removed = false;
   String? error;
   await showDialog<void>(
     context: context,
+    // The delete cannot be taken back once sent, so the dialog stays until it
+    // is known how it ended; otherwise the sheet behind would still offer to
+    // edit a record that is gone.
     builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        scrollable: true,
-        title: const Text('刪除這筆紀錄？'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '確定刪除「${event.merchant ?? categoryLabel(event.category)}」${formatTwd(event.effectiveAmountMinor)}？此動作無法復原，預算與分析會重新整理。',
+      builder: (context, setDialogState) => PopScope(
+        canPop: !deleting,
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => AlertDialog(
+            scrollable: true,
+            title: const Text('刪除這筆紀錄？'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '確定刪除「${event.merchant ?? categoryLabel(event.category)}」${formatTwd(event.effectiveAmountMinor)}？此動作無法復原，預算與分析會重新整理。',
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: FutureMintTokens.space3),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
             ),
-            if (error != null) ...[
-              const SizedBox(height: FutureMintTokens.space3),
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            actions: [
+              TextButton(
+                onPressed: deleting ? null : () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                ),
+                onPressed: deleting || controller.busy
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          deleting = true;
+                          error = null;
+                        });
+                        final deleted = await controller.deleteMoneyEvent(
+                          event.id,
+                        );
+                        if (!context.mounted) return;
+                        if (deleted) {
+                          removed = true;
+                          Navigator.of(dialogContext).pop();
+                          return;
+                        }
+                        setDialogState(() {
+                          deleting = false;
+                          error = controller.errorMessage;
+                        });
+                      },
+                icon: deleting
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.delete_outline),
+                label: Text(deleting ? '正在刪除…' : '確認刪除'),
               ),
             ],
-          ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: deleting ? null : () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: deleting
-                ? null
-                : () async {
-                    setDialogState(() {
-                      deleting = true;
-                      error = null;
-                    });
-                    final deleted = await controller.deleteMoneyEvent(event.id);
-                    if (!context.mounted) return;
-                    if (deleted) {
-                      Navigator.pop(dialogContext);
-                      return;
-                    }
-                    setDialogState(() {
-                      deleting = false;
-                      error = controller.errorMessage;
-                    });
-                  },
-            icon: deleting
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.delete_outline),
-            label: Text(deleting ? '正在刪除…' : '確認刪除'),
-          ),
-        ],
       ),
     ),
   );
+  return removed;
 }
 
 String _intentLabel(SpendingIntent intent) => switch (intent) {

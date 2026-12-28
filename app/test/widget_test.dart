@@ -343,7 +343,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('opens the saved-event editor from a record action menu', (
+  testWidgets('tapping a record opens its editor with a delete action', (
     tester,
   ) async {
     final controller = await createController();
@@ -356,16 +356,12 @@ void main() {
     await tester.tap(find.text('紀錄').last);
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byTooltip('交易操作：遊戲點數'));
-    await tester.tap(find.byTooltip('交易操作：遊戲點數'));
-    await tester.pumpAndSettle();
-    expect(find.text('編輯'), findsOneWidget);
-    expect(find.text('刪除'), findsOneWidget);
-
-    await tester.tap(find.text('編輯'));
+    await tester.ensureVisible(find.text('遊戲點數'));
+    await tester.tap(find.text('遊戲點數'));
     await tester.pumpAndSettle();
     expect(find.text('編輯交易'), findsOneWidget);
     expect(find.text('儲存變更'), findsOneWidget);
+    expect(find.text('刪除這筆紀錄'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -405,10 +401,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-grouped-surface')), findsOneWidget);
-    expect(find.text('系統'), findsOneWidget);
+    expect(find.text('跟隨系統'), findsOneWidget);
     for (final (label, selected) in [
-      ('系統', true),
-      ('亮色', false),
+      ('跟隨系統', true),
+      ('淺色', false),
       ('深色', false),
     ]) {
       final tile = tester.widget<ListTile>(

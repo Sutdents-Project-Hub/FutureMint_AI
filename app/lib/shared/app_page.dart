@@ -114,7 +114,12 @@ class AppPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const AppMessageBanner(),
-            Expanded(child: body ?? _scrollBody(context, gutter)),
+            Expanded(
+              child: BottomFade(
+                show: bottomAction != null,
+                child: body ?? _scrollBody(context, gutter),
+              ),
+            ),
             if (bottomAction != null) _BottomAction(child: bottomAction!),
           ],
         ),

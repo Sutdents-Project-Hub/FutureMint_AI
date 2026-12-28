@@ -118,115 +118,123 @@ Future<void> showSubscriptionEditor(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Flexible(
-                    child: SingleChildScrollView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.symmetric(horizontal: gutter),
-                      child: Form(
-                        key: form,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              subscription == null ? '新增訂閱' : '編輯訂閱',
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: FutureMintTokens.space2),
-                            Text(
-                              legacy == null
-                                  ? '追蹤與實際付款是分開的；停止追蹤不會刪除付款紀錄。'
-                                  : '這筆舊付款會保留。請確認方案與下次續訂日，不會再記一次付款。',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: FutureMintTokens.space4),
-                            TextFormField(
-                              controller: name,
-                              textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                labelText: '訂閱名稱',
+                    child: BottomFade(
+                      color: theme.colorScheme.surface,
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.symmetric(horizontal: gutter),
+                        child: Form(
+                          key: form,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                subscription == null ? '新增訂閱' : '編輯訂閱',
+                                style: theme.textTheme.titleLarge,
                               ),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? '請填入名稱。'
-                                  : null,
-                            ),
-                            const SizedBox(height: FutureMintTokens.space4),
-                            TextFormField(
-                              controller: amount,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: '每期自己的負擔（元）',
+                              const SizedBox(height: FutureMintTokens.space2),
+                              Text(
+                                legacy == null
+                                    ? '追蹤只負責提醒，不會動到你的付款紀錄。'
+                                    : '舊付款會保留，這裡只補上續訂資訊，不會再記一次。',
+                                style: theme.textTheme.bodySmall,
                               ),
-                              validator: (v) => (parseTwd(v ?? '') ?? 0) > 0
-                                  ? null
-                                  : '請輸入 1 到 1 億之間的整數金額。',
-                            ),
-                            const SizedBox(height: FutureMintTokens.space4),
-                            Text(
-                              '計費週期',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: FutureMintTokens.space2),
-                            SegmentedButton<BillingCycle>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: BillingCycle.monthly,
-                                  label: Text('月繳'),
+                              const SizedBox(height: FutureMintTokens.space4),
+                              TextFormField(
+                                controller: name,
+                                textInputAction: TextInputAction.next,
+                                decoration: const InputDecoration(
+                                  labelText: '訂閱名稱',
                                 ),
-                                ButtonSegment(
-                                  value: BillingCycle.yearly,
-                                  label: Text('年繳'),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? '請填入名稱。'
+                                    : null,
+                              ),
+                              const SizedBox(height: FutureMintTokens.space4),
+                              TextFormField(
+                                controller: amount,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: '每次要付的金額（元）',
+                                  helperText: '合租的話，只填你自己的那一份。',
+                                ),
+                                validator: (v) => (parseTwd(v ?? '') ?? 0) > 0
+                                    ? null
+                                    : '請輸入 1 到 1 億之間的整數金額。',
+                              ),
+                              const SizedBox(height: FutureMintTokens.space4),
+                              Text(
+                                '計費週期',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: FutureMintTokens.space2),
+                              SegmentedButton<BillingCycle>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: BillingCycle.monthly,
+                                    label: Text('月繳'),
+                                  ),
+                                  ButtonSegment(
+                                    value: BillingCycle.yearly,
+                                    label: Text('年繳'),
+                                  ),
+                                ],
+                                selected: {cycle},
+                                onSelectionChanged: busy
+                                    ? null
+                                    : (v) => update(() => cycle = v.first),
+                              ),
+                              const SizedBox(height: FutureMintTokens.space4),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  FutureMintTokens.radiusControl,
+                                ),
+                                onTap: busy
+                                    ? null
+                                    : () async {
+                                        final date = await showDatePicker(
+                                          context: context,
+                                          initialDate: anchor,
+                                          firstDate: DateTime(2000),
+                                          lastDate: DateTime(2100),
+                                        );
+                                        if (date != null && sheet.mounted) {
+                                          update(() => anchor = date);
+                                        }
+                                      },
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                    labelText: '扣款日',
+                                    helperText: '之後會依週期往後推算下次扣款日。',
+                                    suffixIcon: Icon(
+                                      Icons.calendar_month_outlined,
+                                    ),
+                                  ),
+                                  child: Text(calendar.formatDay(anchor)),
+                                ),
+                              ),
+                              if (subscription == null && legacy == null)
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: initialPayment,
+                                  onChanged: busy
+                                      ? null
+                                      : (v) => update(() => initialPayment = v),
+                                  title: const Text('同時記入一筆今天已支付的款項'),
+                                ),
+                              if (error != null) ...[
+                                const SizedBox(height: FutureMintTokens.space3),
+                                NoticeCard(
+                                  tone: NoticeTone.error,
+                                  title: error!,
                                 ),
                               ],
-                              selected: {cycle},
-                              onSelectionChanged: busy
-                                  ? null
-                                  : (v) => update(() => cycle = v.first),
-                            ),
-                            const SizedBox(height: FutureMintTokens.space4),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(
-                                FutureMintTokens.radiusControl,
-                              ),
-                              onTap: busy
-                                  ? null
-                                  : () async {
-                                      final date = await showDatePicker(
-                                        context: context,
-                                        initialDate: anchor,
-                                        firstDate: DateTime(2000),
-                                        lastDate: DateTime(2100),
-                                      );
-                                      if (date != null && sheet.mounted) {
-                                        update(() => anchor = date);
-                                      }
-                                    },
-                              child: InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: '續訂日期／原始計費日',
-                                  suffixIcon: Icon(
-                                    Icons.calendar_month_outlined,
-                                  ),
-                                ),
-                                child: Text(dateOnly(anchor)),
-                              ),
-                            ),
-                            if (subscription == null && legacy == null)
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                value: initialPayment,
-                                onChanged: busy
-                                    ? null
-                                    : (v) => update(() => initialPayment = v),
-                                title: const Text('同時記入一筆今天已支付的款項'),
-                              ),
-                            if (error != null) ...[
-                              const SizedBox(height: FutureMintTokens.space3),
-                              NoticeCard(tone: NoticeTone.error, title: error!),
+                              const SizedBox(height: FutureMintTokens.space4),
                             ],
-                            const SizedBox(height: FutureMintTokens.space4),
-                          ],
+                          ),
                         ),
                       ),
                     ),

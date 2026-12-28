@@ -23,7 +23,8 @@ class CaptureScreen extends StatefulWidget {
   State<CaptureScreen> createState() => _CaptureScreenState();
 }
 
-class _CaptureScreenState extends State<CaptureScreen> {
+class _CaptureScreenState extends State<CaptureScreen>
+    with WidgetsBindingObserver {
   final inputController = TextEditingController();
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
@@ -38,14 +39,28 @@ class _CaptureScreenState extends State<CaptureScreen> {
   /// it twice.
   bool _batchPartlySaved = false;
 
+  bool _keyboardOpen = false;
+
   @override
   void initState() {
     super.initState();
     inputController.addListener(_onTextChanged);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// The page's own MediaQuery has the keyboard removed (the scaffold already
+  /// makes room for it), so watch the view. With the keyboard up the
+  /// illustration would push the input and the buttons off a small screen.
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final open = View.of(context).viewInsets.bottom > 0;
+    if (open != _keyboardOpen) setState(() => _keyboardOpen = open);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     inputController
       ..removeListener(_onTextChanged)
       ..dispose();
@@ -187,7 +202,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
           _animatedHint(
             context,
             animate: !hasDrafts,
-            child: showEmpty
+            child: showEmpty && !_keyboardOpen
                 ? _EmptyHint(
                     aiEnabled: aiEnabled,
                     giftEnded: controller.aiSettings?.activeGiftEnded == true,
@@ -379,16 +394,17 @@ class _EmptyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
-      top: FutureMintTokens.space2,
+    // Without the text box this is all the page shows, so it takes more room.
+    padding: EdgeInsets.only(
+      top: aiEnabled ? FutureMintTokens.space2 : FutureMintTokens.space8,
       bottom: FutureMintTokens.space4,
     ),
     child: Column(
       children: [
         Image.asset(
-          'assets/images/mascot_note_star.webp',
-          width: 96,
-          height: 96,
+          'assets/images/crew_write.webp',
+          width: aiEnabled ? 112 : 168,
+          height: aiEnabled ? 112 : 168,
           excludeFromSemantics: true,
         ),
         const SizedBox(height: FutureMintTokens.space2),
@@ -503,39 +519,60 @@ class _InputCard extends StatelessWidget {
   }
 }
 
-/// One horizontal row of examples. It starts on the content gutter but scrolls
-/// all the way to the screen edges.
+/// Examples in at most two wrapped lines. Anything that would need a third
+/// line is left out instead of being cut off at the edge.
 class _ExampleChips extends StatelessWidget {
   const _ExampleChips({required this.busy, required this.onPick});
   final bool busy;
   final ValueChanged<String> onPick;
 
+  static const _maxLines = 2;
+  static const _spacing = FutureMintTokens.space2;
+  // Chip padding, label padding and the outline, plus a little slack.
+  static const _chromeWidth = 44.0;
+
   @override
   Widget build(BuildContext context) {
-    final gutter = FutureMintTokens.pageGutter(context);
+    final theme = Theme.of(context);
+    final style = theme.chipTheme.labelStyle ?? theme.textTheme.labelLarge;
+    final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
-      builder: (context, constraints) => SizedBox(
-        height: 48,
-        child: OverflowBox(
-          minWidth: constraints.maxWidth + gutter * 2,
-          maxWidth: constraints.maxWidth + gutter * 2,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: Row(
-              children: [
-                for (final text in _examples) ...[
-                  ActionChip(
-                    label: Text(text),
-                    onPressed: busy ? null : () => onPick(text),
-                  ),
-                  const SizedBox(width: FutureMintTokens.space2),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (context, constraints) {
+        final shown = <String>[];
+        var line = 1;
+        var used = 0.0;
+        for (final text in _examples) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final width = painter.width + _chromeWidth;
+          painter.dispose();
+          final needed = used == 0 ? width : used + _spacing + width;
+          if (needed <= constraints.maxWidth) {
+            used = needed;
+          } else if (line < _maxLines) {
+            line++;
+            used = width;
+          } else {
+            continue;
+          }
+          shown.add(text);
+        }
+        return Wrap(
+          key: const Key('capture-example-chips'),
+          spacing: _spacing,
+          children: [
+            for (final text in shown)
+              ActionChip(
+                label: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+                onPressed: busy ? null : () => onPick(text),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -51,9 +51,10 @@ const positive = InsightNotice(
 
 Future<GoRouter> openNotifications(
   WidgetTester tester,
-  AppController controller,
-) async {
-  tester.view.physicalSize = const Size(375, 812);
+  AppController controller, {
+  Size size = const Size(375, 812),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -105,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('續訂前先問一次'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('subscription-summary')), findsOneWidget);
+    expect(find.byKey(const Key('subscription-empty')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

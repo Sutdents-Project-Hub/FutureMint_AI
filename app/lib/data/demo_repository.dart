@@ -400,7 +400,7 @@ class GuestRepository
         spendingIntent: spendingIntent,
         intentReason: switch (spendingIntent) {
           SpendingIntent.need => '建議：這筆較像支持日常生活或學習的需要。',
-          SpendingIntent.want => '建議：這筆較像能帶來享受、但可以比較或延後的想要。',
+          SpendingIntent.want => '建議：比較像想要，可以先比較或晚點再買。',
           SpendingIntent.uncertain => '還不確定，請依當時情境自行判斷。',
           null => null,
         },

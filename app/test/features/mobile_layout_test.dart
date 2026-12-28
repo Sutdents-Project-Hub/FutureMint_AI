@@ -39,7 +39,7 @@ void main() {
         await tester.tap(find.text('新增訂閱'));
         await tester.pumpAndSettle();
         expect(find.text('訂閱名稱'), findsOneWidget);
-        expect(find.text('每期自己的負擔（元）'), findsOneWidget);
+        expect(find.text('每次要付的金額（元）'), findsOneWidget);
         final fields = find.byType(TextFormField);
         final first = tester.getRect(fields.at(0));
         final second = tester.getRect(fields.at(1));

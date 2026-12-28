@@ -68,6 +68,14 @@ class _PlanScreenState extends State<PlanScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Text(
+                  '我現在是',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: FutureMintTokens.space2),
                 Wrap(
                   spacing: FutureMintTokens.space2,
                   children: [
@@ -81,9 +89,15 @@ class _PlanScreenState extends State<PlanScreen> {
                       ),
                   ],
                 ),
-                if (locked) const Text('家庭關聯中的角色已鎖定，請先離開家庭再更換。'),
+                if (locked) ...[
+                  const SizedBox(height: FutureMintTokens.space2),
+                  Text(
+                    '家庭關聯中的角色已鎖定，請先離開家庭再更換。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
                 for (var i = 0; i < 4; i++) ...[
-                  const SizedBox(height: FutureMintTokens.cardGap),
+                  const SizedBox(height: FutureMintTokens.space4),
                   TextFormField(
                     initialValue: values[i],
                     onSaved: (v) => values[i] = v!.trim(),
@@ -109,7 +123,7 @@ class _PlanScreenState extends State<PlanScreen> {
                     },
                   ),
                 ],
-                const SizedBox(height: FutureMintTokens.cardGap),
+                const SizedBox(height: FutureMintTokens.space4),
                 InkWell(
                   borderRadius: BorderRadius.circular(
                     FutureMintTokens.radiusSmall,
@@ -138,7 +152,7 @@ class _PlanScreenState extends State<PlanScreen> {
                       labelText: '目標日期',
                       suffixIcon: Icon(Icons.calendar_month_outlined),
                     ),
-                    child: Text('${date.year}/${date.month}/${date.day}'),
+                    child: Text(formatDay(date)),
                   ),
                 ),
               ],

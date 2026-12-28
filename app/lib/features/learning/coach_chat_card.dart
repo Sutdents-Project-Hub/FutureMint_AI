@@ -136,6 +136,7 @@ class _CoachChatCardState extends State<CoachChatCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const _ChipLabel('主題'),
           // Chips already reserve a 48dp tap height, so rows need no extra gap.
           Wrap(
             spacing: FutureMintTokens.space2,
@@ -153,28 +154,8 @@ class _CoachChatCardState extends State<CoachChatCard> {
                 ),
             ],
           ),
-          if (widget.quickPrompts.isNotEmpty) ...[
-            const SizedBox(height: FutureMintTokens.space2),
-            Wrap(
-              spacing: FutureMintTokens.space2,
-              children: [
-                for (final prompt in widget.quickPrompts)
-                  ActionChip(
-                    label: Text(prompt.label),
-                    onPressed: widget.busy || _asking
-                        ? null
-                        : () => _submit(prompt.question, prompt.topic),
-                  ),
-              ],
-            ),
-          ],
           const SizedBox(height: FutureMintTokens.space3),
-          Text(
-            '解釋方式',
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          const _ChipLabel('解釋方式'),
           Wrap(
             spacing: FutureMintTokens.space2,
             children: [
@@ -191,6 +172,22 @@ class _CoachChatCardState extends State<CoachChatCard> {
                 ),
             ],
           ),
+          if (widget.quickPrompts.isNotEmpty) ...[
+            const SizedBox(height: FutureMintTokens.space3),
+            const _ChipLabel('可以這樣問'),
+            Wrap(
+              spacing: FutureMintTokens.space2,
+              children: [
+                for (final prompt in widget.quickPrompts)
+                  ActionChip(
+                    label: Text(prompt.label),
+                    onPressed: widget.busy || _asking
+                        ? null
+                        : () => _submit(prompt.question, prompt.topic),
+                  ),
+              ],
+            ),
+          ],
           if (showThread) ...[
             const SizedBox(height: FutureMintTokens.space4),
             if (_lastAskedQuestion != null)
@@ -444,4 +441,18 @@ class _CoachChatCardState extends State<CoachChatCard> {
       ),
     );
   }
+}
+
+/// Names a row of chips so the choices are not mistaken for each other.
+class _ChipLabel extends StatelessWidget {
+  const _ChipLabel(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+  );
 }

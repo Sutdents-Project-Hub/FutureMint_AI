@@ -57,11 +57,11 @@ void main() {
             );
             await tester.pump();
             expect(tester.takeException(), isNull, reason: status.name);
-            expect(
-              find.text(action).hitTestable(),
-              findsOneWidget,
-              reason: status.name,
-            );
+            // The sign-in card has the same word as its title.
+            final target = status == SessionStatus.signedOut
+                ? find.widgetWithText(FilledButton, action)
+                : find.text(action);
+            expect(target.hitTestable(), findsOneWidget, reason: status.name);
             if (status == SessionStatus.signedOut) {
               if (scale == 1) {
                 expect(find.text('先以訪客試用').hitTestable(), findsOneWidget);

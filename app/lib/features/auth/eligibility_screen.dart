@@ -32,6 +32,7 @@ class _EligibilityScreenState extends State<EligibilityScreen> {
     }
     final eligible = session.eligibility?.canWrite == true;
     return AuthPage(
+      artwork: 'assets/images/crew_family.webp',
       bottomAction: eligible
           ? FilledButton(
               onPressed: session.busy ? null : session.refreshEligibility,
@@ -79,7 +80,7 @@ class _EligibilityScreenState extends State<EligibilityScreen> {
                       : '請監護人確認',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: FutureMintTokens.space3),
                 Text(
                   declaration
                       ? '台灣服務最低年齡為 15 歲。15–17 歲需要監護人確認；帳號角色不代表監護人同意。'
@@ -121,7 +122,6 @@ class _EligibilityScreenState extends State<EligibilityScreen> {
                           : (v) => setState(() => band = v),
                     ),
                   ),
-                  const SizedBox(height: FutureMintTokens.space3),
                 ] else if (status != 'under-age') ...[
                   if (inAppConsent) ...[
                     const SizedBox(height: FutureMintTokens.space3),
@@ -141,32 +141,37 @@ class _EligibilityScreenState extends State<EligibilityScreen> {
                             ),
                       title: const Text('我是年滿 18 歲的家長或法定代理人，已閱讀隱私說明並同意孩子使用服務。'),
                     ),
-                    const SizedBox(height: FutureMintTokens.space3),
                   ],
-                  const SizedBox(height: FutureMintTokens.space3),
+                  const SizedBox(height: FutureMintTokens.space4),
                   OutlinedButton(
                     onPressed: session.busy ? null : session.refreshEligibility,
                     child: const Text('重新確認同意狀態'),
                   ),
                 ],
-                if (session.message != null)
+                if (session.message != null) ...[
+                  const SizedBox(height: FutureMintTokens.cardGap),
                   Text(
                     session.message!,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                if (session.notice != null) Text(session.notice!),
-                const SizedBox(height: 16),
-                if (session.account?.profileComplete == true)
+                ],
+                if (session.notice != null) ...[
+                  const SizedBox(height: FutureMintTokens.cardGap),
+                  Text(session.notice!),
+                ],
+                if (session.account?.profileComplete == true) ...[
+                  const SizedBox(height: FutureMintTokens.cardGap),
                   OutlinedButton(
                     onPressed: session.busy ? null : session.enterReadOnly,
                     child: const Text('查看既有資料（唯讀）'),
                   ),
+                ],
               ],
             ),
           ),
-        const SizedBox(height: FutureMintTokens.space4),
+        const SizedBox(height: FutureMintTokens.sectionGap),
         AccountSafetyActions(session: session),
       ],
     );

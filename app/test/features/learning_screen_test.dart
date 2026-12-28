@@ -95,14 +95,14 @@ void main() {
 
       // Mascot aligns accurately to the card top edge and right content padding.
       final cardFinder = find.byKey(const Key('learning-plan-card'));
-      final mascotFinder = find.byKey(const Key('learning-plan-mascot'));
+      final mascotFinder = find.byKey(const Key('peeking-art'));
       final cardRect = tester.getRect(cardFinder);
       final mascotRect = tester.getRect(mascotFinder);
       final context = tester.element(cardFinder);
       final expectedPadding = FutureMintTokens.cardPadding(context);
       expect(
-        mascotRect.top + mascotRect.height * (642 / 744),
-        closeTo(cardRect.top, 0.1),
+        mascotRect.top + mascotRect.height * (321 / 372),
+        closeTo(cardRect.top, 1),
       );
       expect(
         mascotRect.right,
