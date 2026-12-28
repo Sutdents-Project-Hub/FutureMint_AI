@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>FutureMint AI 商店宣傳圖</title>
+<!-- 由 render.sh 逐張開啟：compose.html?shot=1&size=6.9 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;900&display=block">
+<style>
+  /* 以 6.9 吋（1320 × 2868）為底稿，6.3 吋整張等比縮小 */
+  * { box-sizing: border-box; margin: 0; }
+  body { overflow: hidden; background: var(--bg); }
+  #stage {
+    position: relative; width: 1320px; height: 2872px; overflow: hidden;
+    transform-origin: 0 0; background: var(--bg); color: var(--ink);
+    font-family: "Chiron GoRound TC", sans-serif;
+  }
+  .clover { position: absolute; fill: var(--shape); }
+  header { position: absolute; inset: 150px 0 auto; text-align: center; }
+  h1 { font-weight: 900; font-size: 172px; line-height: 1.16; letter-spacing: -2px; white-space: pre-line; }
+  h1 em { font-style: normal; color: var(--accent); }
+  p { margin-top: 34px; font-weight: 500; font-size: 58px; line-height: 1.4; color: var(--sub); }
+  .phone {
+    position: absolute; left: 50%; top: 768px; width: 1010px; padding: 24px;
+    transform: translateX(-50%); border-radius: 156px; background: #15141f;
+    box-shadow: 0 0 0 5px #4a4760, 0 60px 90px -20px var(--shade);
+  }
+  .phone img { display: block; width: 100%; border-radius: 132px; }
+  .art { position: absolute; }
+  .bubble {
+    position: absolute; right: 44px; top: 1196px; padding: 34px 52px; border-radius: 60px 60px 60px 12px;
+    background: #5f4cc9; color: #fff; font-weight: 900; font-size: 68px; box-shadow: 0 30px 50px -16px var(--shade);
+  }
+  small { display: block; margin-top: 12px; font-weight: 500; font-size: 34px; color: var(--sub); }
+</style>
+<div id="stage">
+  <svg class="clover" viewBox="0 0 100 100"><path d="M50 9C60-2 82-3 92 8s9 32-1 42c10 10 12 31 1 42s-32 10-42-1c-10 11-31 12-42 1s-9-32 1-42C-1 40-3 19 8 8s32-10 42 1Z"/></svg>
+  <header><h1></h1><p></p></header>
+  <div class="phone"><img alt=""></div>
+</div>
+<script>
+  const shots = [
+    { file: '01-budget-overview', title: '你的第一位\n金錢教練', sub: '記帳、訂閱、金錢觀念，一起練習',
+      bg: '#6a57d2', shape: '#7f6de0', ink: '#fff', accent: '#ffd84d', sub_: '#ece8ff', shade: '#2a1f70',
+      art: [['hero-group', 'left:30px;bottom:6px;width:1260px']] },
+    { file: '03-review-entry', title: '一句話\n就<em>記好一筆</em>', sub: '自動分好類，你確認後才儲存',
+      bg: '#e4defd', shape: '#d3c9fb', ink: '#1b1b2a', accent: '#5f4cc9', sub_: '#4b4866', shade: '#8f80d8',
+      art: [['write', 'right:-50px;bottom:-30px;width:680px']], bubble: '今天買珍奶 75' },
+    { file: '02-spending-analysis', title: '錢花去哪\n<em>一眼看懂</em>', sub: '分清楚需要和想要',
+      bg: '#ffdf7a', shape: '#ffd155', ink: '#1b1b2a', accent: '#5a45c8', sub_: '#54431a', shade: '#c08a10',
+      art: [['analyze', 'right:0px;bottom:-230px;width:560px']] },
+    { file: '04-subscription-tracking', title: '每個訂閱\n都<em>記得住</em>', sub: '還有幾天續訂，先知道再決定',
+      bg: '#ffcfae', shape: '#ffbd90', ink: '#1b1b2a', accent: '#5a45c8', sub_: '#5c3a22', shade: '#c9743a',
+      art: [['remind', 'right:16px;bottom:-60px;width:760px']] },
+    { file: '05-learning-roadmap', title: '3 分鐘\n<em>認識一個觀念</em>', sub: '每課約 3 分鐘，從生活開始',
+      bg: '#c4ecd0', shape: '#aee2be', ink: '#1b1b2a', accent: '#5a45c8', sub_: '#24513a', shade: '#4f9c70',
+      art: [['learn', 'right:-60px;bottom:-30px;width:680px']] },
+    { file: '06-futureseed-scenarios', title: '每月存一點\n<em>未來差多少</em>', sub: '動手試算，看見時間的影響',
+      bg: '#3d3196', shape: '#4c3fae', ink: '#fff', accent: '#ffd84d', sub_: '#dcd6ff', shade: '#130c48',
+      art: [['grow', 'right:8px;bottom:60px;width:620px']], note: '教育試算，不代表實際報酬，也不是投資建議' },
+  ];
+  const query = new URLSearchParams(location.search);
+  const size = query.get('size') ?? '6.9';
+  const shot = shots[(query.get('shot') ?? 1) - 1];
+  const $ = (selector) => document.querySelector(selector);
+  const stage = $('#stage');
+  for (const key of ['bg', 'shape', 'ink', 'accent', 'shade']) document.body.style.setProperty(`--${key}`, shot[key]);
+  document.body.style.setProperty('--sub', shot.sub_);
+  if (size === '6.3') stage.style.transform = `scale(${1206 / 1320})`;
+  $('.clover').style.cssText = 'left:-190px;top:900px;width:1700px';
+  $('h1').innerHTML = shot.title;
+  $('p').textContent = shot.sub;
+  $('.phone img').src = `zh-Hant/iphone-${size}/${shot.file}.png`;
+  for (const [name, style] of shot.art) {
+    const img = Object.assign(new Image(), { src: `art/${name}.webp`, className: 'art' });
+    img.style.cssText = style;
+    stage.append(img);
+  }
+  if (shot.bubble) stage.append(Object.assign(document.createElement('div'), { className: 'bubble', textContent: shot.bubble }));
+  if (shot.note) $('header').append(Object.assign(document.createElement('small'), { textContent: shot.note }));
+  // render.sh 看到 data-ready 才會輸出，避免缺字型或缺圖。
+  addEventListener('load', async () => {
+    const faces = await Promise.all([500, 900].map((weight) => document.fonts.load(`${weight} 60px "Chiron GoRound TC"`, stage.textContent)));
+    if (faces.every((list) => list.length) && [...document.images].every((img) => img.naturalWidth)) document.documentElement.dataset.ready = 'true';
+  });
+</script>

@@ -8,6 +8,8 @@
 
 原始 PNG 保留在 Git 歷史。製作 App 用圖時，裁去透明留白、置中並輸出為 512 像素的 WebP。學習頁的 `mascot_peek_purple_level.webp` 由內建 imagegen 參考團隊既有角色整理，見[編修提示](futuremint-ai/assets/learning-mascot.prompt.txt)。其餘角色沒有完整的逐張提示或生成日期紀錄。
 
+[商店宣傳圖角色](app-store/art/) 由 Codex 內建 imagegen 參考上述既有角色生成，提示全文、參考圖與後製見[紀錄](app-store/art/store-art.prompt.txt)。
+
 ## iPhone 圖示
 
 [方形原稿](futuremint-ai/assets/app-icon.png) 由 Codex 內建 imagegen 依[品牌提示](futuremint-ai/assets/app-icon.prompt.txt) 生成，未以第三方圖片或商標為輸入。使用不透明的靛紫背景、金幣與嫩芽，圓角由系統套用。

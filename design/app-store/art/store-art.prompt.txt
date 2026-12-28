@@ -1,0 +1,71 @@
+FutureMint AI | App Store character illustrations
+
+All six illustrations use team-owned WebP references in app/assets/images/.
+Reference preparation used sips -s format png at original size with alpha.
+For the group only, reference 5 combines mascot_note_star.webp on the left
+and icon_coins_gold.webp on the right with FFmpeg hstack, preserving both
+at their original dimensions to fit the five-file input limit.
+
+Shared post-processing for every file
+Use the native PNG size. Process RGBA8 locally with C++ and libpng.
+Map each original alpha A to clamp(round((A - 7) * 255 / 241), 0, 255).
+Clear RGB where the new alpha is zero. Remove detached foreground specks
+by clearing four-connected nonzero-alpha components smaller than 100 pixels.
+Keep the remaining RGB values and antialiasing. No cropping or scaling.
+For inspection only, composite over #4B3BA8 and #F6F5FB.
+
+hero-group.png (1536 x 1024)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: mascot_future_purple.webp, mascot_yellow.webp, mascot_orange.webp, mascot_history_green.webp, [mascot_note_star.webp + icon_coins_gold.webp]
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. One isolated FutureMint AI character illustration for compositing. Use the supplied reference images as exact character and material models. Repose these original characters, keeping their identities, facial features, proportions and colors.
+Landscape 3:2 group portrait, five joyful friends in one very tight, welcoming triangular composition. Center highest and largest, reference 1, the same purple dome with two arched eyebrows, open happy mouth, jumping up with BOTH little arms held high, two separate stubby feet kicking outward. To frame left, reference 2, the golden-yellow soft four-lobed square with shallow dips at edge midpoints, big dark smile, no brows, add two short arms and two stubby feet, waving. To frame right reference 3, the orange coach waving, retain white-trim orange sports shirt, small white O on chest and silver whistle on dark lanyard, remove clipboard. Nestled together in the lower center foreground between friends, smaller, reference 4 mint green gumdrop with pink cheeks and little flipper arms, and reference 5 (left side) smiling seven-point golden star with rosy cheeks and no limbs. Three flying gold coins around the top sides, each like a single coin from reference 5 (right side), raised four-point diamond sparkle on each face. Keep coin glints confined to coin surfaces. Keep all five friends clearly distinct and fully in frame, all feet inside the canvas, no one hiding another's face or costume. Only allowed letter is the coach's white O.
+Match the references' soft smooth 3D jelly clay, rounded edges, rich gentle colors, satin surfaces, small polished black eyes with studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading. No floor, external shadow, glow, outline, white border, frame or backdrop. Real transparent RGBA background including gaps. Full silhouettes and props, centered, tightly filling the canvas with a small clear margin on all sides. Maximum native resolution, short side at least 1024 pixels. Simple rounded limbs, no extra hands, feet or fingers. No unrelated elements, no typography, numerals, currency signs, branding, watermark, phones, UI, humans or banknotes. Use only the supplied original designs.
+
+write.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: mascot_future_purple.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. One isolated FutureMint AI character illustration for compositing. Use the supplied reference images as exact character and material models. Repose these original characters, keeping their identities, facial features, proportions and colors.
+Square. One same purple mascot from reference 1, big rounded dome softly squared at base, short curved brows, happy open smile with a little violet tongue, two stubby legs. Energetic forward tilt mid-stride with feet apart. Hold one oversized bright yellow wooden pencil in one stubby hand, at a lively diagonal alongside the body, graphite tip down and pink eraser up with a silver ferrule. Pencil is slightly shorter than the mascot, thick, unmarked, clearly visible end to end. Wave the opposite rounded arm up high in greeting. Keep the face fully clear and the gesture legible in silhouette.
+Match the references' soft smooth 3D jelly clay, rounded edges, rich gentle colors, satin surfaces, small polished black eyes with studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading. No floor, external shadow, glow, outline, white border, frame or backdrop. Real transparent RGBA background including gaps. Full silhouettes and props, centered, tightly filling the canvas with a small clear margin on all sides. Maximum native resolution, short side at least 1024 pixels. Simple rounded limbs, no extra hands, feet or fingers. No unrelated elements, no typography, numerals, currency signs, branding, watermark, phones, UI, humans or banknotes. Use only the supplied original designs.
+
+analyze.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: mascot_yellow.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. One isolated FutureMint AI character illustration for compositing. Use the supplied reference images as exact character and material models. Repose these original characters, keeping their identities, facial features, proportions and colors.
+Square. One same bright golden-yellow soft square mascot from reference 1, preserve its four inflated corners with shallow dips in the center of each edge, two shiny black oval eyes and broad dark open smile, no eyebrows. Add two little rounded yellow arms and two stubby yellow feet. Lean playfully towards the LEFT side of the picture in curious three-quarter view looking LEFT through one oversized violet magnifying glass. Hold its purple handle naturally at lower left with one stubby hand, the other arm stretched slightly back on the right for balance. The little black eye on the viewer's left is visible and slightly magnified inside the clear lens, other eye clearly visible outside the violet ring. Keep the lens free of any graphics and its subtle highlight away from the eye.
+Match the references' soft smooth 3D jelly clay, rounded edges, rich gentle colors, satin surfaces, small polished black eyes with studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading. No floor, external shadow, glow, outline, white border, frame or backdrop. Real transparent RGBA background including gaps. Full silhouettes and props, centered, tightly filling the canvas with a small clear margin on all sides. Maximum native resolution, short side at least 1024 pixels. Simple rounded limbs, no extra hands, feet or fingers. No unrelated elements, no typography, numerals, currency signs, branding, watermark, phones, UI, humans or banknotes. Use only the supplied original designs.
+
+remind.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: mascot_orange.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. One isolated FutureMint AI character illustration for compositing. Use the supplied reference images as exact character and material models. Repose these original characters, keeping their identities, facial features, proportions and colors.
+Square. One same spirited orange sports coach from reference 1 with two black oval eyes, open smile, pink tongue, squat rounded feet, same orange sports top with white collar and sleeve trim, dark lanyard with a clearly visible silver whistle, and the little raised white O on chest. Remove the clipboard entirely. Raise one arm up at picture RIGHT holding a bright violet handbell by its short handle, flared bell mouth downward and small gold clapper visible. Other arm extends to picture LEFT pointing firmly left with a single simple rounded pointing finger. Dynamic confident pose, two feet apart. Keep both gestures distinct and clear of the face and chest. Only allowed letter is the coach's white O.
+Match the references' soft smooth 3D jelly clay, rounded edges, rich gentle colors, satin surfaces, small polished black eyes with studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading. No floor, external shadow, glow, outline, white border, frame or backdrop. Real transparent RGBA background including gaps. Full silhouettes and props, centered, tightly filling the canvas with a small clear margin on all sides. Maximum native resolution, short side at least 1024 pixels. Simple rounded limbs, no extra hands, feet or fingers. No unrelated elements, no typography, numerals, currency signs, branding, watermark, phones, UI, humans or banknotes. Use only the supplied original designs.
+
+learn.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: mascot_history_green.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. One isolated FutureMint AI character illustration for compositing. Use the supplied reference images as exact character and material models. Repose these original characters, keeping their identities, facial features, proportions and colors.
+Square. One same mint green gumdrop mascot from reference 1, its original softly rounded domed shape, two shiny near-round black eyes with catchlights, oval rosy pink cheeks, happy open smile with pink tongue and short flipper-like arms. Seated with two tiny round green feet peeking out at the bottom. Wearing a dark purple graduation mortarboard with a short golden tassel on the right side. Hugging a single open light lavender hardcover book low in front with both arms wrapped around it. Angle the book so that we see both curved lavender covers, a center spine and some blank ivory pages. Completely plain book, no lettering or decorations. Keep the entire face visible above it, cheerful, sweet, delighted with learning.
+Match the references' soft smooth 3D jelly clay, rounded edges, rich gentle colors, satin surfaces, small polished black eyes with studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading. No floor, external shadow, glow, outline, white border, frame or backdrop. Real transparent RGBA background including gaps. Full silhouettes and props, centered, tightly filling the canvas with a small clear margin on all sides. Maximum native resolution, short side at least 1024 pixels. Simple rounded limbs, no extra hands, feet or fingers. No unrelated elements, no typography, numerals, currency signs, branding, watermark, phones, UI, humans or banknotes. Use only the supplied original designs.
+
+grow.png (1254 x 1254)
+Tool: built-in imagegen (image_gen.imagegen), transparent_background=true
+References in input order: mascot_future_purple.webp, icon_coins_gold.webp
+Post-processing: shared RGBA cleanup above.
+Final prompt:
+Use case: stylized-concept. One isolated FutureMint AI character illustration for compositing. Use the supplied reference images as exact character and material models. Repose these original characters, keeping their identities, facial features, proportions and colors.
+Square. One same purple dome mascot from reference 1, short arched brows, happy open smile with little purple tongue, two stubby feet. Turn slightly in three-quarter view, on the left, cup a small terracotta flowerpot in BOTH rounded hands in front to the right at chest height. From dark soil rises a tender bright spring-green seedling with two plump fresh leaves just higher than eye level. Chin tipped upward, looking up expectantly at the leaves. Two separate floating shiny gold coins beside the seedling, like individual coins from reference 2, each bearing ONLY a single embossed four-point diamond sparkle with concave sides. No stacks or other accessories. Keep eyes, smile, the leaves, coins and pot clearly separated.
+Match the references' soft smooth 3D jelly clay, rounded edges, rich gentle colors, satin surfaces, small polished black eyes with studio reflections. Broad softbox from upper left, soft fill right, subtle self-shading. No floor, external shadow, glow, outline, white border, frame or backdrop. Real transparent RGBA background including gaps. Full silhouettes and props, centered, tightly filling the canvas with a small clear margin on all sides. Maximum native resolution, short side at least 1024 pixels. Simple rounded limbs, no extra hands, feet or fingers. No unrelated elements, no typography, numerals, currency signs, branding, watermark, phones, UI, humans or banknotes. Use only the supplied original designs.
+
+Asset packing: the six transparent PNG outputs were converted at native size with Pillow to WebP (quality 93, alpha quality 100) for the repository. File names above refer to the original .png outputs.
