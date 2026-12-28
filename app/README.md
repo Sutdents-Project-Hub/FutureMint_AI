@@ -39,7 +39,7 @@ flutter run -d chrome --web-port=4173 --dart-define=API_BASE_URL=http://localhos
 
 ```sh
 dart format --output=none --set-exit-if-changed lib test integration_test
-dart analyze lib test integration_test
+dart analyze lib test integration_test tool
 flutter test
 python3 -m unittest discover -s tool -p 'test_release_*.py'
 ```

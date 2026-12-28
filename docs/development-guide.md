@@ -154,7 +154,7 @@ git push -u origin fix/capture-hint
 
 - **找不到 Flutter**　重開終端機，確認 SDK 的 `bin` 在 PATH，且 VS Code 指向同一份 SDK。
 - **找不到 Chrome**　確認已安裝瀏覽器，重新執行 `flutter devices`。
-- **分析中斷**　專案路徑含中文時，改用 `dart analyze lib test integration_test`。
+- **分析中斷**　專案路徑含中文時，改用 `dart analyze lib test integration_test tool`。
 - **連線失敗**　先看健康檢查。若改用其他 Web 連接埠，須同步調整 API 的 `ALLOWED_ORIGINS` 並重啟。Compose 和獨立 API 的預設連接埠不同。
 - **推送遭拒**　檢查目前分支、遠端與寫入權限。不要強制推送或把憑證貼進問題回報。
 

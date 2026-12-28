@@ -1,5 +1,8 @@
 import 'dart:io';
 
+// The release scripts run this before `flutter pub get`, so a package import
+// would not resolve in a fresh checkout.
+// ignore: avoid_relative_lib_imports
 import '../lib/core/release_config.dart';
 
 void main() {
