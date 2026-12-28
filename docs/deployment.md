@@ -41,7 +41,7 @@
 1. 新增 PostgreSQL。**先選 Singapore 再寫入資料**，日後搬地區會停機。
 2. 不開啟 Public Access。API 的 `DATABASE_URL` 填私有網址參照 `${{Postgres.DATABASE_URL}}`（`Postgres` 換成實際服務名稱），不得使用 `DATABASE_PUBLIC_URL`。
 3. 填 `DATABASE_SSL=false`。同環境私有網路已由 [WireGuard 加密](https://docs.railway.com/networking/private-networking)；平台資料庫憑證是自簽的，開啟驗證反而無法連線。不得改用公開網址並略過憑證檢查。
-4. 備份是否開啟尚待決定，見第 8 節。
+4. 不開啟資料庫備份，見第 8 節。
 
 ### 2.3 變數
 
@@ -90,7 +90,7 @@
 - 切換來源、模型、資料說明或隱私版本後，舊的 AI 同意失效，使用者要重新同意。失敗時不會自動換成別家，也不會改用系統金鑰。
 - 供應商的模型、資料說明與來源在 [providerPolicies.ts](../backend/src/config/providerPolicies.ts)，說明見 [外部整合](integrations.md)。
 
-**待營運者決定：Gemini。** Google 的 [Gemini API 條款](https://aistudio.google.com/docs/terms)要求使用者年滿 18 歲，也限制用於以未滿 18 歲者為對象或可能由他們使用的應用。FutureMint 服務 15 歲以上學生，即使只讓成年人填金鑰仍可能不符。預設不啟用（`AI_BYOK_PROVIDERS` 範本為 `openai,anthropic,xai`）。取得 Google 書面確認後，才把 `gemini` 加進該變數。
+**Gemini 維持關閉。** Google 的 [Gemini API 條款](https://aistudio.google.com/docs/terms)要求使用者年滿 18 歲，也限制用於以未滿 18 歲者為對象或可能由他們使用的應用。FutureMint 服務 15 歲以上學生，即使只讓成年人填金鑰仍可能不符，因此 `AI_BYOK_PROVIDERS` 維持 `openai,anthropic,xai`。取得 Google 書面確認後，才把 `gemini` 加進該變數。
 
 ## 4. 環境變數
 
@@ -196,7 +196,7 @@ App 的打包步驟見 [app/README.md](../app/README.md)。與部署有關的順
 
 ## 8. 備份、隔離還原與刪除對帳
 
-**備份：** 是否開啟尚待決定。建議正式開放前開啟每日與每週備份。[Railway Backups](https://docs.railway.com/volumes/backups) 是增量備份，每日備份保留 6 天、每週 27 天、每月 89 天；費用依備份獨有的資料量，按 [Volume 單價](https://docs.railway.com/pricing/plans)計算（2026-12-28 查證為每 GB 每月 US$0.15）。
+**備份：** 目前決定不開啟，`BACKUP_RETENTION_DAYS` 維持 `0`。資料庫損毀或誤刪時，使用者資料無法復原；使用者可在 App 內自行匯出。日後要開啟時，[Railway Backups](https://docs.railway.com/volumes/backups) 是增量備份，每日備份保留 6 天、每週 27 天、每月 89 天；費用依備份獨有的資料量，按 [Volume 單價](https://docs.railway.com/pricing/plans)計算（2026-12-28 查證為每 GB 每月 US$0.15）。
 
 `BACKUP_RETENTION_DAYS` 要填實際啟用中最長的保留天數（每日加每週為 `27`，全部關閉為 `0`），隱私頁依此顯示。Pro 與 Enterprise 方案以範本建立的資料庫，預設三種排程都開，此時要填 `89` 或先關閉不需要的排程。
 

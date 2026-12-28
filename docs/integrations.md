@@ -6,9 +6,9 @@ API 呼叫的外部服務有三類：AI 供應商、證交所行情、郵件服�
 
 | 整合 | 已實作 | 已驗證 | 尚未驗證 |
 |---|---|---|---|
-| OpenAI（系統預設） | Responses API、結構化輸出、`store:false`、逾時、429 與拒答處理 | 假連線的單元測試；自備金鑰的驗證流程送出無效的假金鑰，被官方端點拒絕並回 `ai_key_invalid` | 系統 AI 的真實金鑰、額度、回答品質、延遲 |
-| Claude、Gemini、Grok（自備金鑰） | 各家連線、金鑰與模型驗證、加密保存、來源切換、重新同意 | 假連線與 PostgreSQL 測試；無效的假金鑰被 Claude 與 Grok 官方端點拒絕（Gemini 未連線） | 四家供應商的真實金鑰、模型權限與回答品質；Gemini 的條款限制待營運者決定 |
-| 證交所 OpenAPI | 每日成交資料、schema 驗證、快取、降級快照 | 假連線的單元測試 | 正式環境對外連線與上游欄位長期穩定性 |
+| OpenAI（系統預設） | Responses API、結構化輸出、`store:false`、逾時、429 與拒答處理 | 真實金鑰（2026-12-28，本機的正式映像）：記帳整理、學習計畫、教練、三種模型，以及自備金鑰的驗證、切換與移除。結果見[測試指南](testing.md) | 正式環境的額度與費用、長期回答品質 |
+| Claude、Gemini、Grok（自備金鑰） | 各家連線、金鑰與模型驗證、加密保存、來源切換、重新同意 | 假連線與 PostgreSQL 測試；無效的假金鑰被 Claude 與 Grok 官方端點拒絕（Gemini 維持關閉，未連線） | Claude、Gemini、Grok 的真實金鑰、模型權限與回答品質 |
+| 證交所 OpenAPI | 每日成交資料、schema 驗證、快取、降級快照 | 假連線的單元測試；本機的正式映像取得真實行情（2026-12-28） | 正式環境對外連線與上游欄位長期穩定性 |
 | SMTP | TLS 寄信、驗證與重設信、錯誤過濾 | mock 測試 | 實際寄達、SPF／DKIM／DMARC、費用 |
 | PostgreSQL | 全部資料存取、migration、冪等與帳號鎖 | 本機 PostgreSQL 17 整合測試；CI 工作流程以同版本執行同一組測試 | Railway 私有連線、備份與還原、正式容量 |
 
@@ -33,9 +33,12 @@ App 的換方案試算只用使用者自己輸入的價格，不接外部報價�
 
 - 主機固定在程式內，不接受自訂網址，不跟隨轉址：`api.openai.com`、`api.anthropic.com`、`generativelanguage.googleapis.com`、`api.grok.com`。
 - 連線方式：OpenAI 與 Grok 用 Responses API 並明確 `store:false`；Claude 用 Messages 結構化輸出；Gemini 用 Interactions API（固定 revision `2026-05-20`、`store:false`）。
-- 四家共用提示詞、範圍規則、輸出 schema 與繁體中文檢查。送出前把 schema 轉成各家共通的子集，回來後再用 Zod 完整驗證。
+- 四家共用提示詞、範圍規則與輸出 schema。送出前把 schema 轉成各家共通的子集，回來後再用 Zod 完整驗證。
 - 一次操作共用一個總時限（預設 12 秒），每次呼叫最多 8 秒，含格式修復與 429 重試最多兩次呼叫。
 - 教育功能只選教材編號，正文來自受控教材。金額與日期由程式算。
+- 記帳整理要求模型以新臺幣「元」填寫金額。金額剛好是原文數字的 100 倍時視為換算錯誤，重試一次，仍錯就請使用者改用手動輸入。
+- 模型只給日期或漏掉時區時，以臺灣時間補齊。分帳只向模型要人數，每人金額由程式算。
+- 即將扣款的訂閱會產生草稿，日期填預定扣款日，並提醒記下後會算進那個月的支出。
 - 失敗時不換供應商，也不改用系統金鑰。
 - 不記錄提示詞、原文、金鑰或供應商回應。
 
@@ -60,7 +63,7 @@ App 的換方案試算只用使用者自己輸入的價格，不接外部報價�
 | Google | 付費方案內容不用於改善 Google 產品，但為偵測違規保存一段時間；免費方案可能用於改善產品並由人工審閱；API 使用者須年滿 18 歲 | [Terms](https://aistudio.google.com/docs/terms) |
 | xAI | 未經明確許可不用 API 內容訓練；請求與回覆預設保存 30 天供濫用稽核後自動刪除 | [Security FAQ](https://docs.grok.com/developers/faq/security) |
 
-**Gemini：** Google 條款要求使用者年滿 18 歲，也限制用於以未滿 18 歲者為對象或可能由他們使用的應用。本服務開放 15 歲以上，即使只讓成年人填金鑰，仍可能不符。因此預設不啟用，待營運者取得 Google 書面確認後再加入 `AI_BYOK_PROVIDERS`。
+**Gemini：** Google 條款要求使用者年滿 18 歲，也限制用於以未滿 18 歲者為對象或可能由他們使用的應用。本服務開放 15 歲以上，即使只讓成年人填金鑰，仍可能不符。因此維持關閉，取得 Google 書面確認後才可加入 `AI_BYOK_PROVIDERS`。
 
 系統 OpenAI 的接收者或條款可用 `OPENAI_DATA_RECIPIENTS`、`OPENAI_DATA_TERMS_DISCLOSURE` 覆寫。覆寫後不沿用內建的已確認狀態，須另設 `OPENAI_DATA_TERMS_REVIEWED=true`。標為已確認的內容若含 `<`、`>` 或「待定」等占位字樣，啟動失敗。
 
