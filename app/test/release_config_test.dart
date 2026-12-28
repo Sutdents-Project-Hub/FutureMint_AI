@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:futuremint_app/core/release_config.dart';
 
@@ -17,6 +19,15 @@ ReleaseConfig config({
 );
 
 void main() {
+  test('the version shown in settings matches pubspec', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final version = RegExp(
+      r'^version: ([^+\s]+)',
+      multiLine: true,
+    ).firstMatch(pubspec)!.group(1);
+    expect(appVersion, version);
+  });
+
   test('release must explicitly select production or CI validation', () {
     expect(
       () => config(

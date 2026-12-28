@@ -1,3 +1,6 @@
+/// 設定頁顯示的版本，需與 pubspec.yaml 相同。
+const appVersion = '1.0.0';
+
 /// Public, compile-time configuration for a FutureMint client build.
 ///
 /// Secrets do not belong here: every value is embedded into a Web or iOS

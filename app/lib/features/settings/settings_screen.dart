@@ -315,7 +315,7 @@ class SettingsScreen extends StatelessWidget {
                 applicationName: 'FutureMint AI',
               ),
             ),
-            row(Icons.info_outline, '版本', null, subtitle: '1.0.0+1'),
+            row(Icons.info_outline, '版本', null, subtitle: appVersion),
           ],
         ),
         if (!guest) ...[
