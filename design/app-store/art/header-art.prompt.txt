@@ -1,8 +1,9 @@
 FutureMint AI | App Store header illustrations
 
 All three illustrations use the team-owned hero-group.webp in design/app-store/art/
-and original WebP references in app/assets/images/. Reference preparation used
-sips -s format png at native size with alpha. For the lineup, FFmpeg hstack
+and original WebP references in app/assets/images/.
+Some of those app images have since been retired; they remain in Git history.
+Reference preparation used sips -s format png at native size with alpha. For the lineup, FFmpeg hstack
 placed the two references in each bracketed pair side by side, left to right,
 at their original sizes to fit the five-file input limit. These pairs were
 reference inputs only. Each illustration was generated as one complete image.

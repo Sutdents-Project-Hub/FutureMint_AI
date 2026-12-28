@@ -1,6 +1,7 @@
 FutureMint AI | App Store character illustrations
 
 All six illustrations use team-owned WebP references in app/assets/images/.
+Some of those app images have since been retired; they remain in Git history.
 Reference preparation used sips -s format png at original size with alpha.
 For the group only, reference 5 combines mascot_note_star.webp on the left
 and icon_coins_gold.webp on the right with FFmpeg hstack, preserving both
