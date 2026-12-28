@@ -40,6 +40,17 @@ class _Repo extends Repo implements AiSettingsRepository {
   Future<AiSettings> removeCredential(String provider) => selectAiSource(null);
   @override
   Future<AiSettings> testCredential(String provider) => getAiSettings();
+  @override
+  Future<AiChatGptAuthorization> authorizeChatGpt() async =>
+      AiChatGptAuthorization.fromJson({
+        'authorizationUrl': 'https://auth.openai.com/oauth/authorize',
+        'returnUrl': 'https://example.com/app/chatgpt',
+        'expiresAt': '2026-12-28T12:00:00Z',
+      });
+  @override
+  Future<AiSettings> completeChatGpt(String code) => getAiSettings();
+  @override
+  Future<AiSettings> disconnectChatGpt() => selectAiSource(null);
 }
 
 class _FailingRepo extends _Repo {

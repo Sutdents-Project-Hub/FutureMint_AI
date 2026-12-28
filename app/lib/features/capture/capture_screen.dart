@@ -188,7 +188,12 @@ class _CaptureScreenState extends State<CaptureScreen> {
             context,
             animate: !hasDrafts,
             child: showEmpty
-                ? _EmptyHint(aiEnabled: aiEnabled)
+                ? _EmptyHint(
+                    aiEnabled: aiEnabled,
+                    giftEnded: controller.aiSettings?.activeGiftEnded == true,
+                    needsReconnect:
+                        controller.aiSettings?.activeNeedsReconnect == true,
+                  )
                 : const SizedBox(width: double.infinity),
           ),
         if (controller.canWrite && aiEnabled) ...[
@@ -363,8 +368,14 @@ class _ButtonLabel extends StatelessWidget {
 }
 
 class _EmptyHint extends StatelessWidget {
-  const _EmptyHint({required this.aiEnabled});
+  const _EmptyHint({
+    required this.aiEnabled,
+    this.giftEnded = false,
+    this.needsReconnect = false,
+  });
   final bool aiEnabled;
+  final bool giftEnded;
+  final bool needsReconnect;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -382,7 +393,13 @@ class _EmptyHint extends StatelessWidget {
         ),
         const SizedBox(height: FutureMintTokens.space2),
         Text(
-          aiEnabled ? '一句話就能記一筆' : 'AI 還沒開啟，用手動輸入也很快',
+          aiEnabled
+              ? '一句話就能記一筆'
+              : giftEnded
+              ? '免費 AI 體驗已結束，用手動輸入也很快'
+              : needsReconnect
+              ? '重新連結前，用手動輸入也很快'
+              : 'AI 還沒開啟，用手動輸入也很快',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleMedium,
         ),

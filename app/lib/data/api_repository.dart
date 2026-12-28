@@ -82,6 +82,7 @@ class ApiRepository
           path == 'captures/parse' ||
           path == 'coach/chat' ||
           path.startsWith('ai/credentials/') ||
+          path.startsWith('ai/chatgpt') ||
           path == 'lessons/generate' ||
           path == 'learning-plan';
       response = await request.timeout(
@@ -120,6 +121,10 @@ class ApiRepository
             ? '登入已過期，請重新登入。'
             : settings
             ? aiErrorMessage(code) ?? '無法更新 AI 設定，請稍後再試。'
+            : (code.startsWith('ai_chatgpt_') || code == 'ai_gift_ended')
+            ? aiErrorMessage(code) ??
+                  decoded['message'] as String? ??
+                  '目前無法完成請求。'
             : decoded['message'] as String? ?? '目前無法完成請求。',
         retryable: decoded['retryable'] as bool? ?? response.statusCode >= 500,
       );
@@ -206,6 +211,27 @@ class ApiRepository
     () async => AiSettings.fromJson(
       await _send('DELETE', _credentialPath(provider)) as JsonMap,
     ),
+  );
+
+  @override
+  Future<AiChatGptAuthorization> authorizeChatGpt() => _typed(
+    () async => AiChatGptAuthorization.fromJson(
+      await _send('POST', 'ai/chatgpt/authorize', body: const {}) as JsonMap,
+    ),
+  );
+
+  @override
+  Future<AiSettings> completeChatGpt(String code) => _typed(
+    () async => AiSettings.fromJson(
+      await _send('POST', 'ai/chatgpt/complete', body: {'code': code})
+          as JsonMap,
+    ),
+  );
+
+  @override
+  Future<AiSettings> disconnectChatGpt() => _typed(
+    () async =>
+        AiSettings.fromJson(await _send('DELETE', 'ai/chatgpt') as JsonMap),
   );
 
   @override

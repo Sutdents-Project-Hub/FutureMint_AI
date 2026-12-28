@@ -165,6 +165,22 @@ class ReleaseReadinessTests(unittest.TestCase):
             return value.replace(email, f'<span data-cfemail="{encoded}">[email protected]</span>') if kind == 'html' else value
         self.assertTrue(all(check.passed for check in check_readiness(self.config, rewritten)))
 
+    def test_optional_app_link_host_must_match_api_hostname_when_present(self):
+        self.config['APP_LINK_HOST'] = 'api.synthetic-futuremint.app'
+        self.assertEqual(self.blocked(), set())
+        for bad in (
+            'other.synthetic-futuremint.app',
+            'https://api.synthetic-futuremint.app',
+            'api.synthetic-futuremint.app/app/chatgpt',
+            'api.synthetic-futuremint.app:443',
+            'app-link.invalid',
+        ):
+            with self.subTest(bad=bad):
+                self.requests.clear()
+                self.config['APP_LINK_HOST'] = bad
+                self.assertIn('APP_LINK_HOST', self.blocked())
+                self.assertEqual(self.requests, [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,13 +1,17 @@
 import 'dart:async';
+import '../core/ai_notice_prefs.dart';
 import '../core/ai_settings.dart';
+import '../core/chatgpt_oauth.dart';
 import 'theme_preference.dart';
 import 'dart:convert';
 import '../auth/session_store.dart';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../core/future_mint_repository.dart';
 import '../core/models.dart';
+import '../core/release_config.dart';
 import '../data/api_repository.dart';
 import '../auth/auth_models.dart';
 import '../auth/service_policy.dart';
@@ -34,6 +38,10 @@ class AppController extends ChangeNotifier {
     this.onViewEligibility,
     this.intentStore,
     this.intentOwner,
+    this.webAuth = const FlutterChatGptWebAuth(),
+    this.appLinkHost,
+    this.apiBaseUri,
+    this.httpsCallbackSupported,
   });
 
   FutureMintRepository repository;
@@ -52,7 +60,29 @@ class AppController extends ChangeNotifier {
   final bool canWrite;
   final PendingIntentPersistence? intentStore;
   final String? intentOwner;
+  final ChatGptWebAuth webAuth;
+  final String? appLinkHost;
+  final Uri? apiBaseUri;
+  final bool? httpsCallbackSupported;
   final ThemePreference? themePreference;
+
+  bool get supportsChatGptHttpsCallback =>
+      httpsCallbackSupported ?? defaultHttpsCallbackSupported();
+
+  String? get chatGptLinkHost => ReleaseConfig.resolveChatGptLinkHost(
+    appLinkHost: appLinkHost ?? ReleaseConfig.current.appLinkHost,
+    apiBaseUri:
+        apiBaseUri ??
+        (repository is ApiRepository
+            ? (repository as ApiRepository).baseUri
+            : ReleaseConfig.current.apiBaseUri),
+  );
+
+  /// Whether this build can open the ChatGPT connection page.
+  bool get canLinkChatGpt =>
+      !kIsWeb &&
+      chatGptLinkHost != null &&
+      aiSettings?.chatgpt?.enabled == true;
   ThemeMode _localMode = ThemeMode.system;
   ThemeMode get themeMode => themePreference?.mode ?? _localMode;
 
@@ -300,6 +330,78 @@ class AppController extends ChangeNotifier {
         throw const FormatException('請重新載入 AI 設定。');
       }
     }, write: !removal).then((ok) => ok && aiFieldError == null);
+  }
+
+  Future<AiChatGptAuthorization?> authorizeChatGpt() async {
+    final repo = repository;
+    if (mode != AppMode.authenticated ||
+        repo is! AiSettingsRepository ||
+        aiSettingsFailed ||
+        aiSettings == null ||
+        !aiSettings!.allowed) {
+      return null;
+    }
+    AiChatGptAuthorization? result;
+    final ok = await _perform(() async {
+      result = await (repo as AiSettingsRepository).authorizeChatGpt();
+    }, write: true);
+    return ok ? result : null;
+  }
+
+  /// Lets a refresh under way finish, such as the one that starts when the app
+  /// returns from the browser. Every request has a time limit, so this ends.
+  Future<void> whenIdle() async {
+    while (busy && !_disposed) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  void reportAiError(String message) {
+    if (_disposed) return;
+    errorMessage = message;
+    _notifyListeners();
+  }
+
+  bool _giftNoticeHandled = false;
+  bool _giftNoticePresenting = false;
+  bool _chatGptFirstConnectHandled = false;
+
+  String? get noticeAccountId => intentOwner ?? accountEmail ?? profile?.userId;
+
+  bool get canConsiderGiftNotice =>
+      !_disposed &&
+      !_giftNoticeHandled &&
+      !_giftNoticePresenting &&
+      mode == AppMode.authenticated &&
+      canWrite &&
+      initialized &&
+      profile != null &&
+      dashboard != null &&
+      !aiSettingsFailed &&
+      aiSettings?.giftUsable == true &&
+      noticeAccountId != null;
+
+  bool get isPresentingGiftNotice => _giftNoticePresenting;
+  void setPresentingGiftNotice(bool value) {
+    _giftNoticePresenting = value;
+  }
+
+  void markGiftNoticeHandledInMemory() {
+    _giftNoticeHandled = true;
+  }
+
+  Future<bool> consumeChatGptFirstConnectNotice() async {
+    if (_chatGptFirstConnectHandled) return false;
+    _chatGptFirstConnectHandled = true;
+    final owner = noticeAccountId;
+    if (owner == null) return true;
+    try {
+      if (await AiNoticePrefs.hasSeenChatGptFirstConnect(owner)) return false;
+      await AiNoticePrefs.markChatGptFirstConnectSeen(owner);
+    } catch (_) {
+      // Best-effort local preference; show the confirmation once in session.
+    }
+    return true;
   }
 
   SubscriptionCollection subscriptions = const SubscriptionCollection(
@@ -597,6 +699,7 @@ class AppController extends ChangeNotifier {
   FamilyOverview? familyOverview;
   AiConsentStatus aiConsent;
   bool _disposed = false;
+  bool get isDisposed => _disposed;
 
   void _notifyListeners() {
     if (!_disposed) notifyListeners();
@@ -618,7 +721,11 @@ class AppController extends ChangeNotifier {
 
   bool _blockAiWhenDisabled() {
     if (isAiEnabled) return false;
-    errorMessage = '尚未啟用 AI。你仍可使用非 AI 功能，請在設定查看資料用途後再決定。';
+    errorMessage = aiSettings?.activeGiftEnded == true
+        ? aiErrorMessage('ai_gift_ended')!
+        : aiSettings?.activeNeedsReconnect == true
+        ? aiErrorMessage('ai_chatgpt_reconnect')!
+        : '尚未啟用 AI。你仍可使用非 AI 功能，請在設定查看資料用途後再決定。';
     _notifyListeners();
     return true;
   }
@@ -679,6 +786,17 @@ class AppController extends ChangeNotifier {
         ++_aiRevision;
         aiConsent = const AiConsentStatus.notGranted();
         _clearAiState();
+      } else if (error is ApiException &&
+          (error.code == 'ai_gift_ended' ||
+              error.code == 'ai_chatgpt_reconnect')) {
+        // Stop offering the refused source first: the reload may fail.
+        final current = aiSettings;
+        if (current != null) _replaceSettings(current.refused(error.code));
+        try {
+          await loadAiSettings(keepOnFailure: true);
+        } on ApiException {
+          await onUnauthorized?.call();
+        }
       }
       return false;
     } finally {
@@ -1367,8 +1485,14 @@ class AppController extends ChangeNotifier {
   Future<bool> deleteAccount(String password) async {
     final delete = onDeleteAccount;
     if (mode != AppMode.authenticated || delete == null) return false;
+    final owners = <String>{?intentOwner, ?accountEmail, ?profile?.userId};
     return _perform(() async {
       await delete(password);
+      for (final owner in owners) {
+        try {
+          await AiNoticePrefs.clearForAccount(owner);
+        } catch (_) {}
+      }
     });
   }
 

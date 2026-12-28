@@ -163,6 +163,10 @@ class SettingsScreen extends StatelessWidget {
                   ? '請重新載入'
                   : controller.isAiEnabled
                   ? '已啟用 · ${controller.activePolicy?.aiDisplayName ?? '系統預設'}'
+                  : controller.aiSettings?.activeGiftEnded == true
+                  ? '免費體驗已結束'
+                  : controller.aiSettings?.activeNeedsReconnect == true
+                  ? '需要重新連結'
                   : '尚未啟用',
             ),
           ],

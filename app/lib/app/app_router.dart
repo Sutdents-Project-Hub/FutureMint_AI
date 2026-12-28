@@ -75,7 +75,13 @@ GoRouter createAppRouter() {
             const AiAssistantScreen(),
             routes: [
               GoRoute(
+                path: 'chatgpt',
+                parentNavigatorKey: rootKey,
+                builder: (_, _) => const AiChatGptScreen(),
+              ),
+              GoRoute(
                 path: ':provider',
+                parentNavigatorKey: rootKey,
                 builder: (_, state) => AiProviderScreen(
                   provider: state.pathParameters['provider']!,
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ai_notice_prefs.dart';
 import '../../app/app_shell.dart';
 import '../../core/launch_models.dart';
 import '../../core/models.dart';
@@ -14,16 +15,126 @@ import '../../shared/date_text.dart';
 import '../../shared/money_text.dart';
 import '../../shared/status_notices.dart';
 import '../../state/app_controller.dart';
+import '../settings/settings_sheet.dart';
+import 'widgets/ai_gift_sheet.dart';
 import 'widgets/budget_hero.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  bool _scheduledGiftCheck = false;
+  Listenable? _navigation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Settings can finish loading on another tab. Check again on return.
+    final navigation = GoRouter.maybeOf(context)?.routerDelegate;
+    if (identical(navigation, _navigation)) return;
+    _navigation?.removeListener(_scheduleGiftCheck);
+    _navigation = navigation?..addListener(_scheduleGiftCheck);
+  }
+
+  @override
+  void dispose() {
+    _navigation?.removeListener(_scheduleGiftCheck);
+    super.dispose();
+  }
+
+  void _scheduleGiftCheck() {
+    if (!mounted ||
+        _scheduledGiftCheck ||
+        !context.read<AppController>().canConsiderGiftNotice) {
+      return;
+    }
+    _scheduledGiftCheck = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybePresentGiftNotice();
+    });
+  }
+
+  bool _isHomeTopRoute(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null &&
+        router.routerDelegate.currentConfiguration.uri.path != '/') {
+      return false;
+    }
+    // Dialogs open on the root navigator, above the one that holds this tab.
+    BuildContext? at = context;
+    while (at != null) {
+      final route = ModalRoute.of(at);
+      if (route != null && !route.isCurrent) return false;
+      at = route?.navigator?.context;
+    }
+    return true;
+  }
+
+  Future<void> _maybePresentGiftNotice() async {
+    _scheduledGiftCheck = false;
+    if (!mounted) return;
+    final controller = context.read<AppController>();
+    final owner = controller.noticeAccountId;
+    final gift = controller.aiSettings?.gift;
+    if (!controller.canConsiderGiftNotice ||
+        owner == null ||
+        gift == null ||
+        !_isHomeTopRoute(context)) {
+      return;
+    }
+    controller.setPresentingGiftNotice(true);
+    var presented = false;
+    try {
+      final seen = await AiNoticePrefs.hasSeenGiftNotice(owner);
+      if (seen) {
+        controller.markGiftNoticeHandledInMemory();
+        return;
+      }
+      if (!mounted ||
+          controller.isDisposed ||
+          controller.noticeAccountId != owner ||
+          !controller.canWrite ||
+          controller.aiSettings?.giftUsable != true ||
+          !_isHomeTopRoute(context)) {
+        return;
+      }
+      presented = true;
+      controller.markGiftNoticeHandledInMemory();
+      await AiNoticePrefs.markGiftNoticeSeen(owner);
+      if (!mounted) return;
+      final openDisclosure = await showAiGiftNotice(
+        context,
+        controller: controller,
+        gift: gift,
+      );
+      await AiNoticePrefs.markGiftNoticeSeen(owner);
+      if (openDisclosure == true &&
+          mounted &&
+          !controller.isDisposed &&
+          controller.noticeAccountId == owner &&
+          controller.aiSettings?.giftUsable == true &&
+          _isHomeTopRoute(context)) {
+        await showAiConsentDisclosure(context);
+      }
+    } catch (_) {
+      if (presented) controller.markGiftNoticeHandledInMemory();
+    } finally {
+      if (!controller.isDisposed) {
+        controller.setPresentingGiftNotice(false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
     final summary = controller.dashboard;
     final profile = controller.profile;
+    _scheduleGiftCheck();
     if (summary == null || profile == null) {
       return AppPage.body(
         title: '首頁',

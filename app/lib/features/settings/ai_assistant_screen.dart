@@ -1,12 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/ai_settings.dart';
+import '../../core/chatgpt_oauth.dart';
 import '../../core/models.dart';
+import '../../data/api_repository.dart';
 import '../../design/soft_components.dart';
 import '../../design/tokens.dart';
 import '../../shared/app_page.dart';
+import '../../shared/date_text.dart';
 import '../../shared/public_links.dart';
 import '../../state/app_controller.dart';
 import 'settings_sheet.dart';
@@ -20,17 +25,21 @@ Future<bool> _change(
   bool removal = false,
 }) async {
   final c = context.read<AppController>();
+  final route = ModalRoute.of(context);
   final old = c.aiSettings;
   final version = c.activePolicy?.aiPolicyVersion;
   final ok = await c.updateAiSettings(send, removal: removal);
-  if (!ok || !context.mounted) return false;
+  // A page on its way out is still mounted. Do not open anything over the next.
+  if (!ok || !context.mounted || route?.isCurrent == false) return false;
   HapticFeedback.lightImpact();
   final next = c.aiSettings;
   if (old?.source != next?.source ||
       old?.provider != next?.provider ||
       old?.model != next?.model ||
       version != c.activePolicy?.aiPolicyVersion) {
-    await showAiConsentDisclosure(context);
+    if (c.aiAvailable && c.activePolicy != null) {
+      await showAiConsentDisclosure(context);
+    }
     if (!c.isAiEnabled && context.mounted) {
       ScaffoldMessenger.of(
         context,
@@ -71,23 +80,97 @@ Future<bool> _confirmRemove(BuildContext context, AiProvider provider) async {
   );
 }
 
+Future<bool> _confirmDisconnectChatGpt(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('中斷 ChatGPT 連結？'),
+      scrollable: true,
+      content: const Text('若正在使用 ChatGPT 方案，會切回系統預設。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('確認中斷'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return false;
+  return _change(context, (r) => r.disconnectChatGpt(), removal: true);
+}
+
+void _pushAiSubpage(
+  BuildContext context, {
+  required String path,
+  required Widget fallback,
+}) {
+  if (GoRouter.maybeOf(context) != null) {
+    context.push(path);
+    return;
+  }
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => fallback));
+}
+
 class AiAssistantScreen extends StatefulWidget {
-  const AiAssistantScreen({super.key});
+  const AiAssistantScreen({super.key, this.isWeb = kIsWeb});
+  final bool isWeb;
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
 }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   bool browse = false;
+
+  String _systemSubtitle(AiSettings? s) {
+    final gift = s?.gift;
+    if (gift != null && gift.active) {
+      return '免費使用到 ${formatTaipeiMonthDay(gift.endsAt)}，每天最多 ${gift.dailyLimit} 次';
+    }
+    if (s?.systemGiftEnded == true) {
+      return '免費體驗已結束';
+    }
+    return '不用設定金鑰';
+  }
+
+  String _chatGptSubtitle({
+    required AppController controller,
+    required AiSettings settings,
+    required AiChatGpt chatgpt,
+    required bool locked,
+  }) {
+    if (!controller.canWrite) return '唯讀模式無法設定';
+    if (locked) return settings.lockMessage;
+    if (!controller.supportsChatGptHttpsCallback) return '需要 iOS 17.4 以上';
+    if (chatgpt.needsReconnect) return '需要重新連結';
+    if (chatgpt.connected) {
+      final model = chatgpt.modelName ?? chatgpt.model;
+      return model != null && model.isNotEmpty ? '已連結 · $model' : '已連結';
+    }
+    return '用你的 ChatGPT 方案，不用 API 金鑰';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AppController>();
     final s = c.aiSettings, policy = c.activePolicy;
     final guest = c.mode == AppMode.guest;
     final own = s?.source == 'own';
+    final usesChatGpt = s?.uses('chatgpt') == true;
+    final ownApiKey = own && !usesChatGpt;
     final locked = guest || !c.canWrite || s?.allowed != true;
-    final showProviders = !locked && (browse || own);
+    final showProviders = !locked && (browse || ownApiKey);
     final editable = !c.busy && c.canWrite && !c.aiSettingsFailed;
+    final systemEnded = s?.systemGiftEnded == true;
+    final linkHost = c.chatGptLinkHost;
+    final chatgpt =
+        !widget.isWeb && linkHost != null && (s?.chatgpt?.enabled ?? false)
+        ? s!.chatgpt!
+        : null;
+
     return AppPage(
       title: 'AI 助理',
       maxWidth: FutureMintTokens.contentNarrow,
@@ -98,10 +181,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               onPressed: c.busy ? null : c.retryAiSettings,
               child: const Text('重新載入'),
             )
-          : c.isAiEnabled
+          : c.isAiEnabled || !c.canWrite || !c.aiAvailable
           ? null
           : FilledButton(
-              onPressed: editable && c.aiAvailable
+              onPressed: editable
                   ? () => showAiConsentDisclosure(context)
                   : null,
               child: Text(c.busy ? '處理中…' : '啟用 AI'),
@@ -112,6 +195,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ? '登入後可設定'
               : c.isAiEnabled
               ? 'AI 已啟用'
+              : s?.activeGiftEnded == true
+              ? '免費 AI 體驗已結束'
+              : s?.activeNeedsReconnect == true
+              ? 'ChatGPT 需要重新連結'
               : 'AI 尚未啟用',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -123,19 +210,45 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     ? '設定載入失敗，請檢查網路。'
                     : '${s?.providerName ?? policy?.aiDisplayName ?? '系統預設'} · ${s?.modelName ?? policy?.model ?? '尚未設定'}',
               ),
+              if (!guest && !c.aiSettingsFailed && usesChatGpt) ...[
+                const SizedBox(height: FutureMintTokens.space1),
+                Text(
+                  '使用 ChatGPT 方案',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: FutureMintTokens.brandInk(context),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
               const SizedBox(height: FutureMintTokens.space1),
               Text(
                 guest || c.aiAvailable || c.aiSettingsFailed
                     ? 'AI 可能出錯，請核對金額與分類。'
+                    : s?.activeGiftEnded == true
+                    ? '手動功能照常使用。'
+                    : s?.activeNeedsReconnect == true
+                    ? chatgpt != null
+                          ? '請重新連結 ChatGPT，手動功能照常使用。'
+                          : '請改選其他方式，手動功能照常使用。'
                     : 'AI 暫時無法使用，仍可手動記帳。',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              if (!guest)
+              if (!guest && (c.isAiEnabled || c.aiAvailable || policy != null))
                 InlineLink(
                   onPressed: c.busy
                       ? null
                       : () => showAiConsentDisclosure(context),
                   label: c.isAiEnabled ? '資料用途與停用' : '查看資料用途',
+                ),
+              if (!guest && !c.aiSettingsFailed && usesChatGpt)
+                InlineLink(
+                  onPressed: () => openPublicLink(
+                    context,
+                    chatGptUsageUri,
+                    label: 'ChatGPT 用量設定',
+                  ),
+                  icon: Icons.open_in_new_rounded,
+                  label: '管理用量',
                 ),
             ],
           ),
@@ -145,13 +258,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           title: '使用方式',
           children: [
             ListTile(
-              title: const Text('系統預設（推薦）'),
-              subtitle: const Text('不用設定金鑰'),
-              selected: !own && !browse,
-              trailing: !own && !browse
+              title: Text(systemEnded ? '系統預設' : '系統預設（推薦）'),
+              subtitle: Text(_systemSubtitle(s)),
+              selected: !own && !browse && !systemEnded,
+              trailing: !own && !browse && !systemEnded
                   ? const Icon(Icons.check_rounded)
                   : null,
-              onTap: !editable || guest || s == null
+              onTap: !editable || guest || s == null || systemEnded
                   ? null
                   : () async {
                       setState(() => browse = false);
@@ -160,6 +273,34 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       }
                     },
             ),
+            if (chatgpt != null)
+              ListTile(
+                title: const Text('ChatGPT 方案'),
+                subtitle: Text(
+                  _chatGptSubtitle(
+                    controller: c,
+                    settings: s!,
+                    chatgpt: chatgpt,
+                    locked: locked,
+                  ),
+                ),
+                selected: !locked && usesChatGpt && !browse,
+                trailing: locked
+                    ? const Icon(Icons.lock_outline)
+                    : usesChatGpt && !browse
+                    ? const Icon(Icons.check_rounded)
+                    : const Icon(Icons.chevron_right_rounded),
+                onTap: locked || !editable
+                    ? null
+                    : () {
+                        setState(() => browse = false);
+                        _pushAiSubpage(
+                          context,
+                          path: '/settings/ai/chatgpt',
+                          fallback: AiChatGptScreen(isWeb: widget.isWeb),
+                        );
+                      },
+              ),
             if (guest || s != null)
               ListTile(
                 title: const Text('自己的 API 金鑰'),
@@ -207,7 +348,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: !editable
                       ? null
-                      : () => context.push('/settings/ai/${p.id}'),
+                      : () => _pushAiSubpage(
+                          context,
+                          path: '/settings/ai/${p.id}',
+                          fallback: AiProviderScreen(provider: p.id),
+                        ),
                 ),
             ],
           ),
@@ -236,6 +381,277 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+class AiChatGptScreen extends StatefulWidget {
+  const AiChatGptScreen({super.key, this.isWeb = kIsWeb});
+  final bool isWeb;
+
+  @override
+  State<AiChatGptScreen> createState() => _AiChatGptScreenState();
+}
+
+class _AiChatGptScreenState extends State<AiChatGptScreen> {
+  bool _connecting = false;
+  bool _showFirstConnectNotice = false;
+
+  /// Still the same account, with this page on top.
+  bool _isHere(AppController controller, String? owner) =>
+      mounted &&
+      ModalRoute.of(context)?.isCurrent != false &&
+      !controller.isDisposed &&
+      identical(context.read<AppController>(), controller) &&
+      controller.noticeAccountId == owner;
+
+  Future<void> _connect() async {
+    final controller = context.read<AppController>();
+    final linkHost = controller.chatGptLinkHost;
+    if (_connecting ||
+        controller.busy ||
+        controller.isDisposed ||
+        linkHost == null ||
+        !controller.supportsChatGptHttpsCallback) {
+      return;
+    }
+    final owner = controller.noticeAccountId;
+    final wasConnected = controller.aiSettings?.chatgpt?.connected == true;
+    setState(() => _connecting = true);
+    try {
+      final auth = await controller.authorizeChatGpt();
+      if (auth == null || !_isHere(controller, owner)) return;
+      final authUri = validateChatGptAuthorization(
+        auth,
+        expectedHost: linkHost,
+      );
+      final String callbackUrl;
+      try {
+        callbackUrl = await controller.webAuth.authenticate(
+          authorizationUri: authUri,
+          httpsHost: linkHost,
+          httpsPath: chatGptReturnPath,
+        );
+      } catch (error) {
+        if (isChatGptWebAuthCancelled(error)) return;
+        throw FormatException(aiErrorMessage('ai_chatgpt_connect_failed')!);
+      }
+      await controller.whenIdle();
+      if (!mounted || !_isHere(controller, owner)) return;
+      final parsed = parseChatGptCallbackUrl(
+        callbackUrl,
+        expectedHost: linkHost,
+      );
+      if (parsed.cancelled) return;
+      final ok = await _change(context, (r) => r.completeChatGpt(parsed.code!));
+      if (!ok || !_isHere(controller, owner)) return;
+      if (!wasConnected &&
+          await controller.consumeChatGptFirstConnectNotice() &&
+          mounted) {
+        setState(() => _showFirstConnectNotice = true);
+      }
+    } on ApiException catch (e) {
+      if (_isHere(controller, owner)) controller.reportAiError(e.message);
+    } on FormatException catch (e) {
+      if (_isHere(controller, owner)) controller.reportAiError(e.message);
+    } finally {
+      if (mounted) {
+        setState(() => _connecting = false);
+      }
+    }
+  }
+
+  Future<void> _disconnect() async {
+    final ok = await _confirmDisconnectChatGpt(context);
+    if (ok && mounted) {
+      setState(() => _showFirstConnectNotice = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AppController>();
+    final s = c.aiSettings;
+    final chatgpt = s?.chatgpt;
+    final linkHost = c.chatGptLinkHost;
+    if (c.mode == AppMode.guest ||
+        c.aiSettingsFailed ||
+        s == null ||
+        chatgpt == null ||
+        !chatgpt.enabled ||
+        widget.isWeb ||
+        linkHost == null ||
+        !c.canWrite ||
+        !s.allowed) {
+      return AppPage(
+        title: 'ChatGPT 方案',
+        maxWidth: FutureMintTokens.contentNarrow,
+        bottomAction: c.aiSettingsFailed && c.mode != AppMode.guest
+            ? FilledButton(
+                onPressed: c.busy ? null : c.retryAiSettings,
+                child: const Text('重新載入'),
+              )
+            : null,
+        children: [
+          Text(
+            c.mode == AppMode.guest
+                ? '登入後可設定'
+                : c.aiSettingsFailed
+                ? '設定載入失敗，請檢查網路。'
+                : widget.isWeb
+                ? '網頁測試版不支援連結 ChatGPT 方案，請改用手機版。'
+                : !c.canWrite
+                ? '唯讀模式無法設定'
+                : s != null && !s.allowed
+                ? s.lockMessage
+                : '這項服務暫未開放。',
+          ),
+        ],
+      );
+    }
+
+    final busy = c.busy || _connecting;
+    final httpsSupported = c.supportsChatGptHttpsCallback;
+    final canConnect = !busy && httpsSupported;
+    final linked = chatgpt.connected || chatgpt.needsReconnect;
+    final active = s.uses('chatgpt');
+    final modelLabel = chatgpt.modelName ?? chatgpt.model;
+
+    Widget? bottomAction;
+    if (!linked) {
+      bottomAction = FilledButton(
+        key: const Key('chatgpt-continue'),
+        onPressed: canConnect ? _connect : null,
+        child: Text(busy ? '連結中…' : '使用 ChatGPT 繼續'),
+      );
+    } else if (chatgpt.needsReconnect) {
+      bottomAction = FilledButton(
+        key: const Key('chatgpt-reconnect-primary'),
+        onPressed: canConnect ? _connect : null,
+        child: Text(busy ? '連結中…' : '重新連結'),
+      );
+    }
+
+    return AppPage(
+      title: 'ChatGPT 方案',
+      maxWidth: FutureMintTokens.contentNarrow,
+      bottomAction: bottomAction,
+      children: [
+        if (!httpsSupported) ...[
+          const NoticeCard(
+            key: Key('chatgpt-ios-unsupported-notice'),
+            tone: NoticeTone.warning,
+            title: '需要 iOS 17.4 以上',
+            message: '請更新 iOS 版本後，再使用 ChatGPT 方案連結。',
+          ),
+          _gap,
+        ],
+        if (_showFirstConnectNotice) ...[
+          NoticeCard(
+            key: const Key('chatgpt-first-connect-notice'),
+            tone: NoticeTone.success,
+            title: '已使用你的 ChatGPT 方案',
+            message: '可隨時在 ChatGPT 設定管理用量。',
+            onClose: () => setState(() => _showFirstConnectNotice = false),
+          ),
+          _gap,
+        ],
+        if (chatgpt.needsReconnect) ...[
+          const NoticeCard(
+            key: Key('chatgpt-reconnect-notice'),
+            tone: NoticeTone.warning,
+            title: '需要重新連結',
+            message: '登入憑證已失效，請重新連結後再使用。',
+          ),
+          _gap,
+        ],
+        if (linked) ...[
+          SectionCard(
+            title: '連結狀態',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  chatgpt.needsReconnect
+                      ? '需要重新連結'
+                      : active
+                      ? '使用中${modelLabel != null && modelLabel.isNotEmpty ? ' · $modelLabel' : ''}'
+                      : '已連結${modelLabel != null && modelLabel.isNotEmpty ? ' · $modelLabel' : ''}',
+                ),
+                const SizedBox(height: FutureMintTokens.space3),
+                if (chatgpt.connected &&
+                    !chatgpt.needsReconnect &&
+                    !active) ...[
+                  OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () => _change(
+                            context,
+                            (r) => r.selectAiSource('chatgpt'),
+                          ),
+                    child: const Text('設為使用中'),
+                  ),
+                  const SizedBox(height: FutureMintTokens.space2),
+                ],
+                if (!chatgpt.needsReconnect) ...[
+                  OutlinedButton(
+                    onPressed: canConnect ? _connect : null,
+                    child: const Text('重新連結'),
+                  ),
+                  const SizedBox(height: FutureMintTokens.space1),
+                ],
+                InlineLink(
+                  onPressed: () => openPublicLink(
+                    context,
+                    chatGptUsageUri,
+                    label: 'ChatGPT 用量設定',
+                  ),
+                  icon: Icons.open_in_new_rounded,
+                  label: '管理用量',
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: busy ? null : _disconnect,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      alignment: AlignmentDirectional.centerStart,
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    child: const Text('中斷連結'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _gap,
+        ],
+        SectionCard(
+          title: '方案與隱私說明',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Text('• 用量計入你的 ChatGPT 方案，不另外收取 API 費用。'),
+              SizedBox(height: FutureMintTokens.space2),
+              Text('• 適用 ChatGPT Go、Plus、Pro 與 Business 方案。'),
+              SizedBox(height: FutureMintTokens.space2),
+              Text('• 伺服器會加密保存登入憑證，另記錄模型與連結時間，不保存你的密碼。'),
+              SizedBox(height: FutureMintTokens.space2),
+              Text('• FutureMint AI 看不到你在 ChatGPT 的對話紀錄。'),
+            ],
+          ),
+        ),
+        _gap,
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: FutureMintTokens.space4,
+          ),
+          child: Text(
+            '接收方：${chatgpt.policy.dataRecipients.join('、')}。\n${chatgpt.policy.dataTerms}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
       ],
     );
   }

@@ -74,6 +74,14 @@ class _LearningScreenState extends State<LearningScreen> {
           hintText: '例如：月底常不夠用，先調整哪一類比較好？',
           reply: controller.learningCoachReply,
           busy: controller.busy,
+          enabled: controller.isAiEnabled,
+          disabledMessage: controller.aiSettings?.activeGiftEnded == true
+              ? '免費 AI 體驗已結束，手動功能與精選教材照常使用。'
+              : controller.aiSettings?.activeNeedsReconnect == true
+              ? 'ChatGPT 需要重新連結，完成後即可繼續提問。'
+              : !controller.canWrite
+              ? '目前為唯讀模式，精選教材仍可閱讀與練習。'
+              : '啟用 AI 後，可針對你的消費與教材向教練提問。',
           onAsk: (topic, question, style) => controller.askLearningCoach(
             topic: topic,
             question: question,

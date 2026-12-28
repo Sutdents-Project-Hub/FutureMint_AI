@@ -37,6 +37,11 @@ String formatTaipeiDateTime(DateTime value, {bool includeYear = false}) {
       : '${taipei.month}/${taipei.day} $time';
 }
 
+String formatTaipeiMonthDay(DateTime value) {
+  final taipei = toTaipeiTime(value);
+  return '${taipei.month} 月 ${taipei.day} 日';
+}
+
 /// Whole days from Taipei's date at [now] to the calendar date [next].
 /// Negative when overdue.
 int daysUntil(DateTime next, DateTime now) {

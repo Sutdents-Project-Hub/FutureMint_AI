@@ -199,7 +199,8 @@ class _InvestmentLabScreenState extends State<InvestmentLabScreen> {
             reply: controller.diceCoachReply,
             busy: controller.busy,
             onRoll: controller.rollInvestmentDice,
-            onAsk: controller.practiceDiceEvent == null
+            onAsk:
+                controller.practiceDiceEvent == null || !controller.isAiEnabled
                 ? null
                 : controller.askDiceCoach,
           ),
@@ -1195,12 +1196,14 @@ class _PracticeDiceSection extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: FutureMintTokens.space3),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : onAsk,
-                  icon: const Icon(Icons.auto_awesome_outlined),
-                  label: const Text('問教練怎麼看'),
-                ),
+                if (onAsk != null) ...[
+                  const SizedBox(height: FutureMintTokens.space3),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : onAsk,
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    label: const Text('問教練怎麼看'),
+                  ),
+                ],
                 if (reply != null) ...[
                   const SizedBox(height: FutureMintTokens.space3),
                   DecoratedBox(

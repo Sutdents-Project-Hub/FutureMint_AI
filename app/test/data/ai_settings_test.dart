@@ -77,7 +77,7 @@ ApiRepository api(Future<http.Response> Function(http.Request) handler) =>
       client: MockClient(handler),
     );
 http.Response response(JsonMap data) =>
-    http.Response(jsonEncode({'data': data}), 200);
+    http.Response.bytes(utf8.encode(jsonEncode({'data': data})), 200);
 
 void main() {
   test(
@@ -166,6 +166,13 @@ void main() {
     ('ai_provider_unreachable', 503, true),
     ('ai_key_missing', 409, false),
     ('ai_not_configured', 503, false),
+    ('ai_gift_ended', 403, false),
+    ('ai_chatgpt_unavailable', 503, false),
+    ('ai_chatgpt_connect_failed', 422, false),
+    ('ai_chatgpt_connect_expired', 409, false),
+    ('ai_chatgpt_not_eligible', 403, false),
+    ('ai_chatgpt_limit', 429, false),
+    ('ai_chatgpt_reconnect', 409, false),
     ('rate_limited', 429, true),
     ('ai_invalid_output', 503, true),
   ]) {
@@ -252,4 +259,112 @@ void main() {
       ),
     );
   });
+
+  test(
+    'legacy settings without gift, unavailableReason or chatgpt parse cleanly',
+    () {
+      final parsed = AiSettings.fromJson(settings());
+      expect(parsed.gift, isNull);
+      expect(parsed.unavailableReason, isNull);
+      expect(parsed.chatgpt, isNull);
+      expect(parsed.systemGiftEnded, isFalse);
+      expect(parsed.activeGiftEnded, isFalse);
+      expect(parsed.activeNeedsReconnect, isFalse);
+    },
+  );
+
+  test(
+    'ChatGPT endpoints and new settings fields match shared API contract',
+    () async {
+      final calls = <Object>[];
+      final payload = {
+        ...settings(),
+        'gift': {
+          'active': true,
+          'endsAt': '2027-01-26T20:00:00Z',
+          'days': 30,
+          'dailyLimit': 30,
+        },
+        'active': {
+          ...(settings()['active'] as JsonMap),
+          'source': 'own',
+          'provider': 'chatgpt',
+          'providerName': 'ChatGPT',
+          'model': 'gpt-5',
+          'unavailableReason': null,
+        },
+        'own': {
+          ...(settings()['own'] as JsonMap),
+          'chatgpt': {
+            'enabled': true,
+            'connected': true,
+            'needsReconnect': false,
+            'model': 'gpt-5',
+            'modelName': 'GPT-5',
+            'connectedAt': '2026-12-28T10:00:00Z',
+            'policy': {
+              'policyVersion': 'chatgpt-v1',
+              'dataRecipients': ['OpenAI'],
+              'dataTerms': '使用你的 ChatGPT 方案處理請求。',
+              'reviewed': true,
+            },
+          },
+        },
+      };
+      final r = api((req) async {
+        expect(req.headers['authorization'], 'Bearer synthetic');
+        calls.add([
+          req.method,
+          req.url.path,
+          if (req.body.isNotEmpty) jsonDecode(req.body),
+        ]);
+        if (req.url.path == '/api/ai/chatgpt/authorize') {
+          return response({
+            'authorizationUrl':
+                'https://auth.openai.com/oauth/authorize?state=1',
+            'returnUrl': 'https://example.com/app/chatgpt',
+            'expiresAt': '2026-12-28T12:00:00Z',
+          });
+        }
+        return response(payload);
+      });
+
+      final loaded = (await r.getAiSettings())!;
+      expect(loaded.gift!.active, isTrue);
+      expect(loaded.gift!.days, 30);
+      expect(loaded.gift!.dailyLimit, 30);
+      expect(loaded.uses('chatgpt'), isTrue);
+      expect(loaded.providerName, 'ChatGPT');
+      expect(loaded.modelName, 'GPT-5');
+      expect(loaded.providers.map((p) => p.id), isNot(contains('chatgpt')));
+      expect(loaded.chatgpt!.enabled, isTrue);
+      expect(loaded.chatgpt!.connected, isTrue);
+      expect(loaded.chatgpt!.policy.aiPolicyVersion, 'chatgpt-v1');
+
+      final auth = await r.authorizeChatGpt();
+      expect(auth.returnUrl, 'https://example.com/app/chatgpt');
+      expect(auth.authorizationUrl, startsWith('https://auth.openai.com'));
+      await r.completeChatGpt('one_time_code_123');
+      await r.selectAiSource('chatgpt');
+      await r.disconnectChatGpt();
+
+      expect(calls, [
+        ['GET', '/api/ai/settings'],
+        ['POST', '/api/ai/chatgpt/authorize', <String, dynamic>{}],
+        [
+          'POST',
+          '/api/ai/chatgpt/complete',
+          {'code': 'one_time_code_123'},
+        ],
+        [
+          'PUT',
+          '/api/ai/settings/source',
+          {'source': 'own', 'provider': 'chatgpt'},
+        ],
+        ['DELETE', '/api/ai/chatgpt'],
+      ]);
+      expect(aiErrorMessage('ai_chatgpt_limit'), contains('ChatGPT'));
+      expect(aiErrorMessage('ai_chatgpt_limit'), contains('用量'));
+    },
+  );
 }

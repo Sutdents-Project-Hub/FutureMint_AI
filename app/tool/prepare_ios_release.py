@@ -5,8 +5,13 @@ import pathlib
 import re
 import shutil
 
+HOST_PATTERN = re.compile(r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
 
-def prepare(source, destination, platform):
+
+def prepare(source, destination, platform, app_link_host=''):
+    normalized_host = app_link_host.strip().lower()
+    if normalized_host and not HOST_PATTERN.fullmatch(normalized_host):
+        raise SystemExit('APP_LINK_HOST must be a bare DNS hostname.')
     destination.mkdir(parents=True, exist_ok=False)
     for name in ('lib', 'assets', platform, 'pubspec.yaml', 'pubspec.lock',
                  'analysis_options.yaml', '.metadata'):
@@ -26,6 +31,19 @@ def prepare(source, destination, platform):
         if (source / signing).is_file():
             shutil.copyfile(source / signing, destination / signing)
             (destination / signing).chmod(0o600)
+        if normalized_host:
+            entitlements = destination / 'ios/Runner/RunnerAssociatedDomains.entitlements'
+            if not entitlements.is_file():
+                raise SystemExit('Missing ios/Runner/RunnerAssociatedDomains.entitlements')
+            signing_xcconfig = destination / 'ios/Flutter/Signing.xcconfig'
+            existing = signing_xcconfig.read_text() if signing_xcconfig.is_file() else ''
+            if existing and not existing.endswith('\n'):
+                existing += '\n'
+            signing_xcconfig.write_text(
+                existing
+                + f'APP_LINK_HOST = {normalized_host}\n'
+                + 'CODE_SIGN_ENTITLEMENTS = Runner/RunnerAssociatedDomains.entitlements\n'
+            )
         # CocoaPods must resolve from the regenerated plugin inventory.
         (destination / 'ios/Podfile.lock').unlink(missing_ok=True)
     manifest = destination / 'pubspec.yaml'
@@ -41,5 +59,6 @@ if __name__ == '__main__':
     parser.add_argument('source', type=pathlib.Path)
     parser.add_argument('destination', type=pathlib.Path)
     parser.add_argument('--platform', choices=('ios', 'android'), default='ios')
+    parser.add_argument('--app-link-host', default='')
     args = parser.parse_args()
-    prepare(args.source.resolve(), args.destination.resolve(), args.platform)
+    prepare(args.source.resolve(), args.destination.resolve(), args.platform, args.app_link_host)

@@ -148,6 +148,14 @@ class _FutureSeedScreenState extends State<FutureSeedScreen> {
           hintText: '例如：如果中間下跌，我應該觀察什麼？',
           reply: controller.coachReply,
           busy: controller.busy,
+          enabled: controller.isAiEnabled,
+          disabledMessage: controller.aiSettings?.activeGiftEnded == true
+              ? '免費 AI 體驗已結束，情境試算照常使用。'
+              : controller.aiSettings?.activeNeedsReconnect == true
+              ? 'ChatGPT 需要重新連結，完成後即可繼續提問。'
+              : !controller.canWrite
+              ? '目前為唯讀模式，情境試算仍可使用。'
+              : '啟用 AI 後，可針對試算情境向教練提問。',
           onAsk: (topic, question, style) => controller.askCoach(
             topic: topic,
             question: question,

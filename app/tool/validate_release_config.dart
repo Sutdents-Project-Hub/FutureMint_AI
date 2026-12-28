@@ -15,6 +15,7 @@ void main() {
       supportEmail: env['SUPPORT_EMAIL'] ?? '',
       serviceOperator: env['SERVICE_OPERATOR'] ?? '',
       buildEnvironment: env['BUILD_ENV'] ?? '',
+      appLinkHost: env['APP_LINK_HOST'] ?? '',
     ).validateForRuntime(isReleaseMode: true);
   } on Object catch (error) {
     stderr.writeln('Invalid release configuration: $error');

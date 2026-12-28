@@ -25,6 +25,8 @@ class CoachChatCard extends StatefulWidget {
     this.questionFieldKey,
     this.sendButtonKey,
     this.replyKey,
+    this.enabled = true,
+    this.disabledMessage,
   });
 
   final String title;
@@ -34,6 +36,8 @@ class CoachChatCard extends StatefulWidget {
   final CoachReply? reply;
   final bool busy;
   final String hintText;
+  final bool enabled;
+  final String? disabledMessage;
 
   /// Returns whether an answer arrived.
   final Future<bool> Function(String topic, String question, String style)
@@ -105,6 +109,18 @@ class _CoachChatCardState extends State<CoachChatCard> {
     final scheme = theme.colorScheme;
     final reply = widget.reply;
     final showThread = _lastAskedQuestion != null || _asking || reply != null;
+
+    if (!widget.enabled) {
+      return SectionCard(
+        title: widget.title,
+        child: Text(
+          widget.disabledMessage ?? '啟用 AI 後，可向教練提問。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
 
     return SectionCard(
       title: widget.title,

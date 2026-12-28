@@ -5,6 +5,7 @@ ReleaseConfig config({
   String api = 'https://api.futuremint.tw/api/',
   String environment = 'production',
   String email = 'support@futuremint.tw',
+  String appLinkHost = '',
 }) => ReleaseConfig(
   apiBaseUri: Uri.parse(api),
   privacyPolicyUri: Uri.parse('https://futuremint.tw/privacy'),
@@ -12,6 +13,7 @@ ReleaseConfig config({
   supportEmail: email,
   serviceOperator: 'Synthetic test operator',
   buildEnvironment: environment,
+  appLinkHost: appLinkHost,
 );
 
 void main() {
@@ -80,5 +82,32 @@ void main() {
       ).validateForRuntime(isReleaseMode: true),
       throwsStateError,
     );
+  });
+
+  test('APP_LINK_HOST is optional and must match HTTPS API host when set', () {
+    expect(config().chatGptAppLinkHost, isNull);
+    expect(
+      config(appLinkHost: 'api.futuremint.tw').chatGptAppLinkHost,
+      'api.futuremint.tw',
+    );
+    expect(
+      () => config(
+        appLinkHost: 'api.futuremint.tw',
+      ).validateForRuntime(isReleaseMode: true),
+      returnsNormally,
+    );
+    for (final bad in [
+      'futuremint.tw',
+      'https://api.futuremint.tw',
+      'api.futuremint.tw:8443',
+      'app-link.invalid',
+    ]) {
+      expect(config(appLinkHost: bad).chatGptAppLinkHost, isNull, reason: bad);
+      expect(
+        () => config(appLinkHost: bad).validateForRuntime(isReleaseMode: true),
+        throwsStateError,
+        reason: bad,
+      );
+    }
   });
 }

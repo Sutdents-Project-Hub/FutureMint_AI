@@ -83,6 +83,42 @@ class ReleaseStagingTests(unittest.TestCase):
         self.assertNotEqual(original.returncode, 0)
         self.assertIn('new PRODUCT_BUNDLE_IDENTIFIER', original.stderr)
 
+    def test_ios_associated_domains_entitlements_enabled_only_when_app_link_host_set(self):
+        real_entitlements = PREPARE.parents[1] / 'ios/Runner/RunnerAssociatedDomains.entitlements'
+        entitlements_text = real_entitlements.read_text()
+        self.assertIn('applinks:$(APP_LINK_HOST)', entitlements_text)
+        self.assertIn('webcredentials:$(APP_LINK_HOST)', entitlements_text)
+
+        with tempfile.TemporaryDirectory() as temp:
+            source = pathlib.Path(temp) / 'source'
+            default_dest = pathlib.Path(temp) / 'default_release'
+            linked_dest = pathlib.Path(temp) / 'linked_release'
+            (source / 'ios/Flutter').mkdir(parents=True)
+            (source / 'ios/Runner').mkdir(parents=True)
+            (source / 'pubspec.yaml').write_text('dev_dependencies:\n  integration_test:\n    sdk: flutter\n')
+            (source / 'ios/Flutter/Signing.xcconfig').write_text(
+                'PRODUCT_BUNDLE_IDENTIFIER = tw.futuremint.futuremintApp\n#include? "Signing.local.xcconfig"\n'
+            )
+            (source / 'ios/Runner/RunnerAssociatedDomains.entitlements').write_text(entitlements_text)
+
+            subprocess.run([sys.executable, str(PREPARE), str(source), str(default_dest)], check=True)
+            self.assertNotIn(
+                'CODE_SIGN_ENTITLEMENTS',
+                (default_dest / 'ios/Flutter/Signing.xcconfig').read_text(),
+            )
+
+            subprocess.run(
+                [sys.executable, str(PREPARE), str(source), str(linked_dest),
+                 '--app-link-host', 'api.futuremint.tw'],
+                check=True,
+            )
+            linked_xcconfig = (linked_dest / 'ios/Flutter/Signing.xcconfig').read_text()
+            self.assertIn('APP_LINK_HOST = api.futuremint.tw', linked_xcconfig)
+            self.assertIn(
+                'CODE_SIGN_ENTITLEMENTS = Runner/RunnerAssociatedDomains.entitlements',
+                linked_xcconfig,
+            )
+
 
 if __name__ == '__main__':
     unittest.main()

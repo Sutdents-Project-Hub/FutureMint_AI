@@ -16,6 +16,7 @@ load_release_public_config() {
   : "${SUPPORT_URL:?SUPPORT_URL is required}"
   : "${SUPPORT_EMAIL:?SUPPORT_EMAIL is required}"
   : "${SERVICE_OPERATOR:?SERVICE_OPERATOR is required}"
+  export APP_LINK_HOST="${APP_LINK_HOST:-}"
   export BUILD_ENV=production
   release_dart_defines=(
     "--dart-define=BUILD_ENV=production"
@@ -25,4 +26,7 @@ load_release_public_config() {
     "--dart-define=SUPPORT_EMAIL=${SUPPORT_EMAIL}"
     "--dart-define=SERVICE_OPERATOR=${SERVICE_OPERATOR}"
   )
+  if [[ -n "${APP_LINK_HOST}" ]]; then
+    release_dart_defines+=("--dart-define=APP_LINK_HOST=${APP_LINK_HOST}")
+  fi
 }

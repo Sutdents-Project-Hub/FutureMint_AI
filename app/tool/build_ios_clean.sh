@@ -3,7 +3,8 @@ set -euo pipefail
 app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stage_root="$(mktemp -d "${TMPDIR:-/tmp}/futuremint-ios.XXXXXX")"
 trap 'rm -rf "${stage_root}"' EXIT
-python3 "${app_dir}/tool/prepare_ios_release.py" "${app_dir}" "${stage_root}/app"
+python3 "${app_dir}/tool/prepare_ios_release.py" "${app_dir}" "${stage_root}/app" \
+  --app-link-host "${APP_LINK_HOST:-}"
 cd "${stage_root}/app"
 flutter pub get --offline
 flutter build "$@"

@@ -102,6 +102,20 @@ def check_readiness(config, fetch=fetch_public):
         if key == 'API_BASE_URL':
             valid = valid and urllib.parse.urlsplit(config[key]).path.endswith('/api/')
         record(key, valid, '需設定正式 HTTPS URL；API 路徑須以 /api/ 結尾。')
+    app_link_host = config.get('APP_LINK_HOST', '').strip()
+    if app_link_host:
+        api_host = (urllib.parse.urlsplit(config.get('API_BASE_URL', '')).hostname or '').lower()
+        normalized_link_host = app_link_host.lower()
+        valid_link_host = (
+            '/' not in normalized_link_host
+            and ':' not in normalized_link_host
+            and '?' not in normalized_link_host
+            and '#' not in normalized_link_host
+            and public_url('https://' + normalized_link_host)
+            and normalized_link_host == api_host
+        )
+        record('APP_LINK_HOST', valid_link_host,
+               '選填；設定時須為不含協定與路徑的公開網域名稱，且與 API_BASE_URL 主機一致。')
     operator = config.get('SERVICE_OPERATOR', '').strip()
     email = config.get('SUPPORT_EMAIL', '').strip()
     record('SERVICE_OPERATOR', bool(operator) and not re.search(
@@ -191,7 +205,7 @@ def check_android_release(build_number, signing_file):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('API_BASE_URL', 'PRIVACY_POLICY_URL', 'SUPPORT_URL',
-                 'SUPPORT_EMAIL', 'SERVICE_OPERATOR'):
+                 'SUPPORT_EMAIL', 'SERVICE_OPERATOR', 'APP_LINK_HOST'):
         parser.add_argument('--' + name.lower().replace('_', '-'),
                             default=os.environ.get(name, ''), dest=name)
     parser.add_argument('--platform', choices=('ios', 'android'), default='ios')

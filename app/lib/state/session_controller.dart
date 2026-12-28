@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../auth/auth_api.dart';
 import '../auth/auth_models.dart';
 import '../auth/session_store.dart';
+import '../core/ai_notice_prefs.dart';
+import '../core/chatgpt_oauth.dart';
 import '../core/future_mint_repository.dart';
 import '../core/models.dart';
 import '../data/api_repository.dart';
@@ -34,6 +36,10 @@ class SessionController extends ChangeNotifier {
     required GuestRepositoryFactory guestRepository,
     SubscriptionReminders? reminders,
     this.themePreference,
+    this.webAuth = const FlutterChatGptWebAuth(),
+    this.appLinkHost,
+    this.apiBaseUri,
+    this.httpsCallbackSupported,
   }) : _auth = auth,
        _store = store,
        _authenticatedRepository = authenticatedRepository,
@@ -41,6 +47,10 @@ class SessionController extends ChangeNotifier {
        reminders = reminders ?? SubscriptionReminders();
 
   ThemePreference? themePreference;
+  final ChatGptWebAuth webAuth;
+  final String? appLinkHost;
+  final Uri? apiBaseUri;
+  final bool? httpsCallbackSupported;
   final AuthGateway _auth;
   final SessionPersistence _store;
   final AuthenticatedRepositoryFactory _authenticatedRepository;
@@ -267,6 +277,10 @@ class SessionController extends ChangeNotifier {
       mode: AppMode.authenticated,
       accountEmail: nextAccount.email,
       intentOwner: nextAccount.id,
+      webAuth: webAuth,
+      appLinkHost: appLinkHost,
+      apiBaseUri: apiBaseUri,
+      httpsCallbackSupported: httpsCallbackSupported,
       intentStore: _store is PendingIntentPersistence
           ? _store as PendingIntentPersistence
           : null,
@@ -351,6 +365,10 @@ class SessionController extends ChangeNotifier {
         mode: AppMode.authenticated,
         accountEmail: nextAccount.email,
         intentOwner: nextAccount.id,
+        webAuth: webAuth,
+        appLinkHost: appLinkHost,
+        apiBaseUri: apiBaseUri,
+        httpsCallbackSupported: httpsCallbackSupported,
         intentStore: _store is PendingIntentPersistence
             ? _store as PendingIntentPersistence
             : null,
@@ -788,6 +806,11 @@ class SessionController extends ChangeNotifier {
     try {
       final deletedAccountId = account?.id;
       await _auth.deleteAccount(token: token, password: password);
+      if (deletedAccountId != null) {
+        try {
+          await AiNoticePrefs.clearForAccount(deletedAccountId);
+        } catch (_) {}
+      }
       String? pendingWarning;
       if (deletedAccountId != null && _store is PendingIntentPersistence) {
         try {

@@ -23,6 +23,7 @@ flutter run -d chrome --web-port=4173 --dart-define=API_BASE_URL=http://localhos
 - 已送出且結果未明的記帳草稿、訂閱建立與虛擬訂單會保留原內容與冪等鍵。重開後登入同一帳號可再次確認。尚未送出的普通輸入不保證恢復。
 - 撤回 AI 同意時，裝置先停用 AI，背景重送直到伺服器確認。重開後也會接續。
 - 登出清除登入憑證，待確認操作保留到結果確定，或在本機 App 刪除帳號。若裝置寫入失敗，關閉後可能無法恢復。
+- 免費 AI 體驗的說明依帳號記在本機，每個帳號在每台裝置只跳一次。刪除帳號時一併清除。
 - 帳號寫入需要連線，沒有通用離線佇列。訪客資料只留在記憶體。詳見[資料與儲存](../docs/data-and-storage.md)。
 
 ## 手機權限
@@ -56,13 +57,14 @@ macOS 可執行 `bash tool/build_ios_validation.sh` 檢查未簽章產物。Andr
 | `PRIVACY_POLICY_URL`、`SUPPORT_URL` | 隱私權與支援頁 |
 | `SUPPORT_EMAIL`、`SERVICE_OPERATOR` | 客服信箱與「FutureMint AI 團隊」 |
 | `APPLE_BUILD_NUMBER`、`ANDROID_BUILD_NUMBER` | 對應商店的建置編號 |
+| `APP_LINK_HOST` | 選填。只在開通 ChatGPT 方案連結時填 API 的網域，須與 `API_BASE_URL` 相同。留空時選項不會出現，打包也不需要 Associated Domains |
 
 發布腳本會連線核對公開服務，設定不符就停止。兩平台都在隔離目錄準備發布內容，不會自行上傳或送審。禁止將系統金鑰放進 Dart define 或提交本機簽章檔。
 
 ### iPhone
 
 1. 在 macOS 的 Xcode 登入學生的 Apple 開發者帳號，確認新的 Bundle ID、團隊及簽章資格。
-2. 複製 `ios/Flutter/Signing.local.xcconfig.example` 為同目錄的 `Signing.local.xcconfig`，設定 `DEVELOPMENT_TEAM` 和 `PRODUCT_BUNDLE_IDENTIFIER`。
+2. 複製 `ios/Flutter/Signing.local.xcconfig.example` 為同目錄的 `Signing.local.xcconfig`，設定 `DEVELOPMENT_TEAM` 和 `PRODUCT_BUNDLE_IDENTIFIER`。有設定 `APP_LINK_HOST` 時，該 Bundle ID 還要開啟 Associated Domains。
 3. 執行 `bash tool/build_ios_release.sh`。從 `build/release-ios/` 對應的建置目錄取得 IPA。
 4. 上傳前檢查簽章與版本，透過 TestFlight 驗收登入、通知與匯出。
 

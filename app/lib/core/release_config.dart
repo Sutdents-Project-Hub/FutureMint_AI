@@ -11,6 +11,7 @@ final class ReleaseConfig {
     required this.supportEmail,
     required this.serviceOperator,
     required this.buildEnvironment,
+    this.appLinkHost = '',
   });
 
   static final ReleaseConfig current = ReleaseConfig.fromEnvironment();
@@ -40,6 +41,10 @@ final class ReleaseConfig {
       'BUILD_ENV',
       defaultValue: 'development',
     );
+    const appLinkHost = String.fromEnvironment(
+      'APP_LINK_HOST',
+      defaultValue: '',
+    );
 
     return ReleaseConfig(
       apiBaseUri: Uri.parse(apiBaseUrl),
@@ -48,6 +53,7 @@ final class ReleaseConfig {
       supportEmail: supportEmail.trim(),
       serviceOperator: serviceOperator.trim(),
       buildEnvironment: buildEnvironment.trim(),
+      appLinkHost: appLinkHost.trim(),
     );
   }
 
@@ -57,8 +63,32 @@ final class ReleaseConfig {
   final String supportEmail;
   final String serviceOperator;
   final String buildEnvironment;
+  final String appLinkHost;
 
   bool get isProduction => buildEnvironment == 'production';
+
+  /// Verified HTTPS host used for ChatGPT Universal Links / App Links when
+  /// [appLinkHost] is configured and matches [apiBaseUri].
+  String? get chatGptAppLinkHost =>
+      resolveChatGptLinkHost(appLinkHost: appLinkHost, apiBaseUri: apiBaseUri);
+
+  static String? resolveChatGptLinkHost({
+    required String? appLinkHost,
+    required Uri apiBaseUri,
+  }) {
+    final configured = (appLinkHost ?? '').trim().toLowerCase();
+    final apiHost = apiBaseUri.host.trim().toLowerCase();
+    if (configured.isEmpty ||
+        apiBaseUri.scheme != 'https' ||
+        apiHost.isEmpty ||
+        apiBaseUri.userInfo.isNotEmpty ||
+        apiBaseUri.hasPort ||
+        configured != apiHost ||
+        !_dnsHostPattern.hasMatch(configured)) {
+      return null;
+    }
+    return apiHost;
+  }
 
   /// Rejects unsafe public configuration before a production release starts.
   ///
@@ -76,6 +106,16 @@ final class ReleaseConfig {
     _requirePublicApiUrl(apiBaseUri);
     _requirePublicUrl('PRIVACY_POLICY_URL', privacyPolicyUri);
     _requirePublicUrl('SUPPORT_URL', supportUri);
+    final configuredLinkHost = appLinkHost.trim();
+    if (configuredLinkHost.isNotEmpty) {
+      final normalized = configuredLinkHost.toLowerCase();
+      if (_isReservedOrLocalHost(normalized) ||
+          normalized != apiBaseUri.host.toLowerCase()) {
+        throw StateError(
+          'APP_LINK_HOST must be a public hostname matching API_BASE_URL.',
+        );
+      }
+    }
     if (!_emailPattern.hasMatch(supportEmail) ||
         _isReservedOrLocalHost(supportEmail.split('@').last)) {
       throw StateError('SUPPORT_EMAIL must be a valid public email address.');
@@ -90,6 +130,9 @@ final class ReleaseConfig {
   }
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static final RegExp _dnsHostPattern = RegExp(
+    r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
+  );
 
   static void _requirePublicApiUrl(Uri value) {
     _requirePublicUrl('API_BASE_URL', value);
@@ -116,9 +159,7 @@ final class ReleaseConfig {
     final normalized = host.toLowerCase();
     // Require a DNS name. This also excludes IPv4, IPv6, single-label internal
     // names and trailing-dot aliases without rejecting domains beginning fc/fd.
-    if (!RegExp(
-      r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
-    ).hasMatch(normalized)) {
+    if (!_dnsHostPattern.hasMatch(normalized)) {
       return true;
     }
     const reserved = [
